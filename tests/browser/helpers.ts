@@ -20,10 +20,10 @@ export async function visit(site: Site, o: { query?: string; width?: number; hei
   await context.addInitScript(`if (!sessionStorage.seeded) { localStorage.setItem('other-laws', ${JSON.stringify(book)}); sessionStorage.seeded = 1; }`);
   const page = (await context.newPage()) as Visit;
   page.errors = [];
-  page.on('pageerror', (e) => page.errors.push(e.message));
+  page.on('pageerror', (e) => page.errors.push(e.stack ?? e.message));
   page.setDefaultTimeout(30000);
   await page.goto(`${site.url}?${o.query ?? 'speed=12'}`);
-  if (o.zoom) await page.addStyleTag({ content: `html{font-size:${16 * o.zoom}px}body{font-size:${1.1 * o.zoom}rem}` });
+  if (o.zoom) await page.addStyleTag({ content: `html{font-size:${16 * o.zoom}px}` });
   await idle(page);
   return page;
 }
@@ -35,7 +35,7 @@ const AIMS: [1 | 2 | 4, number, number][] = [[1, 0, 0], [4, 8, -6], [2, -10, 8],
 export async function toss(page: Page, n: number) {
   const [m, dx, dy] = AIMS[n % AIMS.length]!;
   await page.check(`#ball-${m}`);
-  const canvas = page.locator('canvas');
+  const canvas = page.locator('#view canvas');
   await canvas.focus();
   for (let i = 0; i < Math.abs(dx); i++) await canvas.press(dx > 0 ? 'ArrowRight' : 'ArrowLeft');
   for (let i = 0; i < Math.abs(dy); i++) await canvas.press(dy > 0 ? 'ArrowUp' : 'ArrowDown');

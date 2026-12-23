@@ -62,7 +62,7 @@ describe('a wrong idea', () => {
 describe('pointer and instruments', () => {
   it('pulls from anywhere, and a tap throws nothing', async () => {
     const page = await visit(site, { width: 390, height: 780 });
-    const box = (await page.locator('canvas').boundingBox())!;
+    const box = (await page.locator('#view canvas').boundingBox())!;
     const x = box.x + 250, y = box.y + 100;
     await page.mouse.click(x, y);
     await idle(page);

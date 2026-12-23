@@ -91,8 +91,20 @@ export function start(root: HTMLElement) {
   const live = h('p', { class: 'sr', 'aria-live': 'polite' });
   const noteBox = h('div', { class: 'note', role: 'status' });
   const viewBox = h('section', { id: 'view' }, canvas, controls);
-  root.replaceChildren(h('main', {}, viewBox, page), dialog, live);
-  const narrow = matchMedia('(max-width: 820px)');
+  const main = h('main', {}, viewBox, page);
+  root.replaceChildren(main, dialog, live);
+  // One column when the screen is narrow for the size of its text, however that came about.
+  let stacked = false;
+  const fold = () => {
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const now = innerWidth / rem < 51;
+    main.classList.toggle('stack', now);
+    // A picture that fills the screen must not stay stuck to the top of it.
+    main.classList.toggle('loose', now && viewBox.offsetHeight > innerHeight * 0.72);
+    const changed = now !== stacked;
+    stacked = now;
+    return changed;
+  };
   const view = new View(canvas);
 
   const scene = (): Scene => ({
@@ -260,13 +272,16 @@ export function start(root: HTMLElement) {
 
   const focusKey = () => (document.activeElement as HTMLElement | null)?.id || '';
   function render() {
+    if (!visit) return; // the first place is still being laid out
     const had = focusKey();
     document.documentElement.lang = lang;
     document.title = t('title');
     canvas.setAttribute('aria-label', t('worldLabel'));
     renderControls();
     renderPage();
-    if (narrow.matches) viewBox.insertBefore(noteBox, controls);
+    fold();
+    if (stacked) viewBox.insertBefore(noteBox, controls);
+    fold();
     if (had) document.getElementById(had)?.focus({ preventScroll: true });
   }
 
@@ -440,7 +455,9 @@ export function start(root: HTMLElement) {
     dialog.showModal();
   }
 
-  narrow.addEventListener('change', render);
+  addEventListener('resize', () => { if (fold()) render(); });
+  // Text size can change without the window changing.
+  new ResizeObserver(() => { if (fold()) render(); }).observe(page);
   const observer = new ResizeObserver(() => { if (view.resize()) draw(); });
   observer.observe(canvas);
 

@@ -1,0 +1,16 @@
+{
+  "name": "Other Laws · और ही नियम",
+  "short_name": "Other Laws",
+  "description": "Small worlds where one law of physics is different, and nobody tells you which.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1b2224",
+  "theme_color": "#1b2224",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
