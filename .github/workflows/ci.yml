@@ -1,0 +1,53 @@
+name: ci
+on:
+  push:
+    branches: [main, claude/ci]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: other-laws-web
+          path: dist
+          retention-days: 14
+
+  windows:
+    needs: web
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: cargo build --release --locked
+        working-directory: src-windows
+      - name: Start it once and wait for the page to load
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath src-windows/target/release/other-laws.exe -ArgumentList '--smoke' -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'the page did not load in a minute' }
+          if ($p.ExitCode -ne 0) { throw "exit code $($p.ExitCode)" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: other-laws-windows
+          path: src-windows/target/release/other-laws.exe
+          retention-days: 14

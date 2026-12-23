@@ -211,6 +211,7 @@ export function start(root: HTMLElement) {
     proof = { ...p, drawn: 0, at: -1, done: null, glow: 0 };
     note = { text: t('drawing') };
     render();
+    page.scrollTop = 0;
     canvas.scrollIntoView({ block: 'nearest' });
     audio();
     hum(p.guess.map((q) => q[1]), seconds(p.guess) / 2 / speed);
@@ -366,9 +367,10 @@ export function start(root: HTMLElement) {
           button(t(book.quiet ? 'soundOff' : 'soundOn'), () => { keep({ quiet: !book.quiet }); mute(book.quiet); if (!book.quiet) air(AIRS[stage.place.id] ?? 'still'); render(); }, { id: 'sound', 'aria-pressed': book.quiet ? 'true' : 'false' }),
           button(t('otherLang'), () => { lang = lang === 'en' ? 'hi' : 'en'; keep({ lang }); note = { text: t(visit.seen.length ? 'first' : 'pull') }; hintText = ''; render(); }, { id: 'lang' })),
         h('h1', {}, stage.name(lang))),
+      // What the world answered comes first: below a long sentence it would be off the screen.
+      noteBox,
       h('h2', {}, t('notebook')),
       sentenceView(),
-      noteBox,
       done && isLast ? h('div', { class: 'yours' }, h('p', {}, t('yours')), h('p', {}, t('air')), h('p', {}, t('about'))) : '',
       toolView() || '',
       h('div', { class: 'hint' }, button(`✎ ${t('hint')}`, ask, { id: 'hint' }), hintText ? h('p', { role: 'status' }, hintText) : false),

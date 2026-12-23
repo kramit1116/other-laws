@@ -19,7 +19,9 @@
     "check": "npm run lint && npm run typecheck && npm test && npm run e2e",
     "solve": "node --experimental-strip-types tools/solve.ts",
     "proofs": "node --experimental-strip-types tools/proofs.ts",
-    "generator": "node --experimental-strip-types tools/generator.ts"
+    "generator": "node --experimental-strip-types tools/generator.ts",
+    "careless": "node --experimental-strip-types tools/careless.ts",
+    "measure": "npm run build && node tools/speed.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

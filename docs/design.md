@@ -2,6 +2,11 @@
 
 Hindi name: **और ही नियम**.
 
+Built as designed below, with these changes: a gap starts empty, so nothing is answered by default; on a phone the band is pulled
+from anywhere on the picture and the verdict sits under it; the third law-gap strengths are fitted within bounds so that one fit
+stays under 60 ms on a slowed processor; the Windows program is a small Rust `wry` window (the fallback named under "How it is
+built") with the web build inside it; hand-made places keep their proofs in `src/core/proofs.json`.
+
 ## Who it is for
 
 Someone who was told at fourteen that they are bad at physics, and believed it. They like looking at things. They will leave at the
@@ -37,7 +42,7 @@ lesson of science, and nobody has to say it.
 
 ## What the prototype showed
 
-`prototype/` has three places, the notebook, the sound and the solver. It was played by a script and looked at in pictures; **no person has tried it.**
+A prototype (in the history at `7d624fc`) had three places, the notebook, the sound and the solver. It was played by a script and looked at in pictures; **no person has tried it.**
 
 - It works: from readings to the nearest tenth, a bot with four throws finds each of the 36 laws, and the next best law is clearly worse.
 - **A law must be strong enough to matter.** "Slows down" at strength zero *is* "keeps going". Every tile needs a smallest strength (`WEAKEST`).
@@ -97,7 +102,7 @@ the light one and the heavy one the same way. Same curve?" There is no "show ans
 
 ## Look
 
-A **night notebook**: coloured pencil on dark paper, because light trails need the dark. Every place is hatched stroke by stroke from a seed (`art.js`).
+A **night notebook**: coloured pencil on dark paper, because light trails need the dark. Every place is hatched stroke by stroke from a seed (`src/shell/art.ts`).
 Things that belong to the world are pencil; things that move are light.
 
 | Role | Colour |
@@ -161,7 +166,7 @@ button plucks higher. The mute button is always in the same corner, and nothing 
    the others: could you tell them apart as thumbnails?
 4. **Places 7 to 12**, slow clock, the notebook, the ending. *Check:* a bot plays the whole game from start to end in the browser; the ending is seen in pictures.
 5. **Blank pages.** *Check:* 1,000 seeds: all solvable, all with a clear proof, time to make one in `results/generator.json`.
-6. **Everyone, everywhere.** Screen reader text, reduced motion, 200% text, offline web app, Windows build, speed figures in `results/`. Then "Done means" in RULES.md; delete `prototype/`.
+6. **Everyone, everywhere.** Screen reader text, reduced motion, 200% text, offline web app, Windows build, speed figures in `results/`. Then "Done means" in RULES.md.
 
 `docs/for-people.md` asks the owner: what did you do in the first minute without help; when did you first say "oh"; did you ever feel tested; did the
 two notes joining feel like anything; does the Hindi sound like a person talking.

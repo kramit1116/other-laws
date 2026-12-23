@@ -1,5 +1,6 @@
 # Progress
 
-- Done: design, and a prototype with three places, the solver, the proof picker and the hums (`prototype/`).
-- Next: milestone 1 in `docs/design.md`. `prototype/core.js` is a good seed for `src/core/`.
-- Known: see "Weak points" in the design. The numbers there are from the prototype and can be rerun.
+- Done: milestones 1 to 6 of `docs/design.md`, and "Done means". `npm run check` passes.
+- Next: CI result of the Windows build; then review.
+- Known: never played by a person; sound never heard by ears; the Windows program is built and started only in CI;
+  blank pages use 47 of the 144 laws (those with one or two changes).

@@ -1,0 +1,15 @@
+[package]
+name = "other-laws"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dependencies]
+include_dir = "0.7.4"
+tao = "0.38"
+wry = "0.58"
+
+[profile.release]
+lto = true
+strip = true

@@ -4,9 +4,9 @@
  "solvedFromFourThrows": "400 of 400 checked",
  "differentLaws": 47,
  "msToMake": {
-  "median": 163,
-  "p95": 850,
-  "worst": 1817
+  "median": 155,
+  "p95": 359,
+  "worst": 631
  },
  "note": "times are in the build machine with four workers running"
 }

@@ -26,7 +26,7 @@ label.tile:has(:checked){border:2px solid var(--mine);background:#29464b;color:#
 #page label.tile:has(:checked)::before{content:"✓";margin-right:.4rem}
 label.tile:has(:focus-visible){outline:3px solid var(--chalk);outline-offset:2px}
 label.tile:has(:disabled){opacity:.55;cursor:default}
-.note{min-height:4.4rem}.note b{display:block;font-size:1.5rem;line-height:1.3;color:var(--gold)}.note .more{color:var(--dim);font-size:1rem;margin-top:.3rem}
+.note{min-height:6.2rem}.note b{display:block;font-size:1.5rem;line-height:1.3;color:var(--gold)}.note .more{color:var(--dim);font-size:1rem;margin-top:.3rem}
 button,summary{font:700 1.1rem/1.25 Kalam,cursive;min-height:3rem;cursor:pointer}
 button{padding:.35rem 1rem;border-radius:.6rem .4rem .7rem .4rem;border:2px solid var(--chalk);background:var(--page);color:var(--chalk)}
 button.main{background:var(--chalk);color:#1b2224}

@@ -29,14 +29,16 @@ export function fit(law: Law, seen: Seen[]): Fit {
   const two = law.motion !== 'keeps';
   let error = Infinity, g = 4, k = 0;
   const attempt = (tg: number, tk: number) => {
-    if (two && tk < WEAKEST) return false;
+    if (two && (tk < WEAKEST || tk > 4)) return false;
+    if (tg < 0.05 || tg > 60) return false;
     const e = misfit(law, tg, tk, seen, error);
     if (!(e < error)) return false;
     [error, g, k] = [e, tg, tk];
     return true;
   };
   for (let tg = 0.5; tg < 26; tg *= 1.6) for (const tk of two ? [WEAKEST, 0.6, 1, 1.5] : [0]) attempt(tg, tk);
-  for (let s = 0.2; s > 0.001; ) {
+  // A law that cannot fit may wander for ever along a valley; a hundred steps is plenty for one that can.
+  for (let s = 0.2, rounds = 0; s > 0.001 && rounds < 100; rounds++) {
     const a = attempt(g * (1 + s), k), b = attempt(g / (1 + s), k);
     const c = two && attempt(g, k * (1 + s)), d = two && attempt(g, k / (1 + s));
     if (!a && !b && !c && !d) s /= 2;

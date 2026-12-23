@@ -1,0 +1,17 @@
+{
+  "cpuSlowed1x": {
+    "framesPerSecondWithProofRunning": 60,
+    "msFromTapToFuture": 15
+  },
+  "cpuSlowed4x": {
+    "framesPerSecondWithProofRunning": 61,
+    "msFromTapToFuture": 53
+  },
+  "oneFitOnCpuSlowed4x": {
+    "medianMs": 27,
+    "worstMs": 58,
+    "laws": 24,
+    "trails": 12
+  },
+  "note": "headless Chromium with software drawing on the build machine, 1440 x 900"
+}

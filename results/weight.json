@@ -1,0 +1,67 @@
+{
+  "budgetBytes": 500000,
+  "bytes": 240694,
+  "gzipBytes": 200301,
+  "files": [
+    {
+      "file": "assets/index.css",
+      "bytes": 5798,
+      "gzip": 1937
+    },
+    {
+      "file": "assets/index.js",
+      "bytes": 53200,
+      "gzip": 21266
+    },
+    {
+      "file": "assets/kalam-devanagari-400-normal.woff2",
+      "bytes": 109320,
+      "gzip": 109373
+    },
+    {
+      "file": "assets/kalam-latin-400-normal.woff2",
+      "bytes": 22336,
+      "gzip": 22364
+    },
+    {
+      "file": "assets/kalam-latin-700-normal.woff2",
+      "bytes": 22144,
+      "gzip": 22172
+    },
+    {
+      "file": "assets/worker.js",
+      "bytes": 4332,
+      "gzip": 2182
+    },
+    {
+      "file": "icon-192.png",
+      "bytes": 5286,
+      "gzip": 5143
+    },
+    {
+      "file": "icon-512.png",
+      "bytes": 15088,
+      "gzip": 14092
+    },
+    {
+      "file": "icon.svg",
+      "bytes": 481,
+      "gzip": 277
+    },
+    {
+      "file": "index.html",
+      "bytes": 813,
+      "gzip": 501
+    },
+    {
+      "file": "manifest.webmanifest",
+      "bytes": 637,
+      "gzip": 337
+    },
+    {
+      "file": "sw.js",
+      "bytes": 1259,
+      "gzip": 657
+    }
+  ]
+}
