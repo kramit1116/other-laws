@@ -104,8 +104,15 @@ export function start(root: HTMLElement) {
     const now = innerWidth / rem < 51 && !sideways;
     main.classList.toggle('sideways', sideways);
     main.classList.toggle('stack', now);
-    // A picture that fills the screen must not stay stuck to the top of it.
-    main.classList.toggle('loose', now && viewBox.offsetHeight > innerHeight * 0.72);
+    // With very large text the words come first: the picture scrolls away with them. Decided by the
+    // screen and the text size alone, so that a long answer never moves the picture off the screen.
+    main.classList.toggle('loose', now && innerHeight / rem < 30);
+    // A long answer takes height from the picture, never its place on the screen and never a word.
+    canvas.style.height = '';
+    if (now && innerHeight / rem >= 30) {
+      const spare = innerHeight * 0.78 - (viewBox.offsetHeight - canvas.offsetHeight);
+      if (spare < canvas.offsetHeight) canvas.style.height = `${Math.max(spare, innerHeight * 0.26)}px`;
+    }
     const changed = now !== stacked;
     stacked = now;
     return changed;
@@ -178,7 +185,10 @@ export function start(root: HTMLElement) {
       for (const slot of next.place.open) visit = fill(visit, slot, law[slot] as never);
     }
     tell('pull');
-    keep({ word: next.place.id.startsWith('word:') && !solved ? next.place.id.slice(5) : undefined });
+    // An unfinished blank page is kept while they look elsewhere, until it is solved.
+    const blank = next.place.id.startsWith('word:') ? next.place.id.slice(5) : undefined;
+    if (blank === undefined) keep({ away: true });
+    else keep({ word: solved ? (book.word === blank ? undefined : book.word) : blank, away: false });
     view.setPlace(next.art);
     air(AIRS[next.place.id] ?? 'still');
     render();
@@ -571,7 +581,7 @@ export function start(root: HTMLElement) {
 
   void document.fonts.load('20px Kalam', 'क a').finally(() => {
     const first = PLACES.find((p) => !(p.id in book.pages)) ?? PLACES[0]!;
-    const left = book.word;
+    const left = book.away ? undefined : book.word;
     view.resize();
     enter(stageOf(first));
     view.resize();

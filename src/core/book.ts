@@ -8,6 +8,8 @@ export interface Book {
   quiet: boolean;
   /** The blank page last opened and not yet solved, so that it is not lost. */
   word?: string;
+  /** They were looking at another place when they left, so that one is not opened over it. */
+  away?: boolean;
   /** Solved places, by id (or seed, for a blank page). */
   pages: Record<string, Page>;
 }
@@ -25,7 +27,7 @@ export function load(store: Store | undefined): Book {
     for (const [id, p] of Object.entries(raw.pages ?? {})) {
       if (p && typeof p === 'object' && p.law && known.has(lawName(p.law))) pages[id] = { law: p.law, title: String(p.title ?? '').slice(0, 60) };
     }
-    return { lang: raw.lang === 'hi' || raw.lang === 'en' ? raw.lang : null, quiet: raw.quiet === true, ...(typeof raw.word === 'string' && raw.word ? { word: raw.word.slice(0, 24) } : {}), pages };
+    return { lang: raw.lang === 'hi' || raw.lang === 'en' ? raw.lang : null, quiet: raw.quiet === true, ...(typeof raw.word === 'string' && raw.word ? { word: raw.word.slice(0, 24) } : {}), ...(raw.away === true ? { away: true } : {}), pages };
   } catch {
     return fresh();
   }

@@ -119,6 +119,61 @@ describe('large text on a small phone', () => {
   });
 });
 
+describe('the picture on a small phone', () => {
+  /** How much of the drawing is on the screen, 0 to 1. */
+  const share = (page: Visit) => page.locator('#view canvas').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)) / r.height;
+  });
+  const down = async (page: Visit) => {
+    await page.evaluate(() => scrollTo(0, 300));
+    await page.waitForTimeout(200);
+  };
+
+  it.each(['en', 'hi'] as const)('stays after a throw and a wrong proof, scrolled down or not, %s', async (lang) => {
+    const page = await visit(site, { width: 360, height: 640, book: { lang } });
+    await go(page, 'pines');
+    await down(page);
+    await toss(page, 0);
+    await down(page);
+    expect(await share(page)).toBeGreaterThan(0.9);
+    await wrong(page, 'pines', 'place-even');
+    expect(await share(page)).toBeGreaterThan(0.9);
+    await down(page);
+    expect(await share(page)).toBeGreaterThan(0.9);
+  });
+
+  it.each(['en', 'hi'] as const)('stays with the ending, %s', async (lang) => {
+    const page = await visit(site, { width: 360, height: 640, book: { lang }, query: 'speed=12' });
+    await go(page, 'rooftop');
+    await solve(page, rooftop);
+    await page.waitForTimeout(300);
+    expect(await share(page)).toBeGreaterThan(0.9);
+    // And not a word of the ending is under the buttons.
+    expect(await page.locator('.note').evaluate((el) => el.getBoundingClientRect().bottom <= document.querySelector('#controls')!.getBoundingClientRect().top + 1 && el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    await down(page);
+    expect(await share(page)).toBeGreaterThan(0.9);
+  });
+});
+
+describe('an unfinished blank page', () => {
+  it('is still offered after a look at another place, and a reload stays where they were', async () => {
+    const page = await visit(site);
+    await page.click('#open-places');
+    await page.fill('#word', 'neem-12');
+    await page.click('#blank-go');
+    await page.getByRole('heading', { name: 'Blank page: neem-12' }).waitFor();
+    await toss(page, 0);
+    await go(page, 'terraces');
+    await page.click('#open-places');
+    expect(await page.inputValue('#word')).toBe('neem-12');
+    await page.reload();
+    await idle(page);
+    await page.waitForTimeout(1500);
+    expect(await page.getByRole('heading', { name: 'Blank page: neem-12' }).count()).toBe(0);
+  });
+});
+
 describe('out of sight', () => {
   it('stops the sound, and starts it again on the way back', async () => {
     const init = `const Real = window.AudioContext;
