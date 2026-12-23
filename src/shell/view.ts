@@ -25,6 +25,8 @@ export interface Scene {
 export class View {
   private back = document.createElement('canvas');
   private s = 1;
+  /** On a small screen the buttons and lines are drawn larger than life, so they can be seen. */
+  private big = 1;
   private ox = 0;
   private oy = 0;
   private c: CanvasRenderingContext2D;
@@ -53,6 +55,7 @@ export class View {
   private paint() {
     const { width: w, height: h } = this.canvas;
     this.s = Math.min(w / 1920, h / 1080);
+    this.big = Math.max(1, Math.min(1.9, 0.42 / (this.s * (this.canvas.clientWidth / w || 1))));
     this.ox = (w - 1920 * this.s) / 2;
     this.oy = h - 1080 * this.s;
     this.back.width = w;
@@ -120,7 +123,7 @@ export class View {
     const c = this.c;
     c.save();
     c.strokeStyle = colour;
-    c.lineWidth = width;
+    c.lineWidth = width * this.big;
     c.setLineDash(dash);
     c.lineJoin = 'round';
     c.lineCap = 'round';
@@ -134,7 +137,7 @@ export class View {
 
   /** A coat button: the number of holes is its weight, so nothing rests on colour. */
   private button([x, y]: Point, m: Weight, colour = EMBER) {
-    const c = this.c, r = RADIUS[m];
+    const c = this.c, r = RADIUS[m] * this.big;
     c.save();
     c.shadowColor = colour;
     c.shadowBlur = 26;
@@ -159,7 +162,7 @@ export class View {
     c.fillStyle = '#ffb08f';
     for (let i = 0; i <= upto && i < path.length; i += EVERY) {
       c.beginPath();
-      c.arc(X(path[i]![0]), Y(path[i]![1]), RADIUS[m] * 0.45, 0, 7);
+      c.arc(X(path[i]![0]), Y(path[i]![1]), RADIUS[m] * 0.45 * this.big, 0, 7);
       c.fill();
     }
     c.restore();

@@ -65,7 +65,10 @@ export function start(root: HTMLElement) {
   const page = h('aside', { id: 'page' });
   const dialog = h('dialog', { id: 'places' });
   const live = h('p', { class: 'sr', 'aria-live': 'polite' });
-  root.replaceChildren(h('main', {}, h('section', { id: 'view' }, canvas, controls), page), dialog, live);
+  const noteBox = h('div', { class: 'note', role: 'status' });
+  const viewBox = h('section', { id: 'view' }, canvas, controls);
+  root.replaceChildren(h('main', {}, viewBox, page), dialog, live);
+  const narrow = matchMedia('(max-width: 820px)');
   const view = new View(canvas);
 
   const scene = (): Scene => ({
@@ -239,6 +242,7 @@ export function start(root: HTMLElement) {
     canvas.setAttribute('aria-label', t('worldLabel'));
     renderControls();
     renderPage();
+    if (narrow.matches) viewBox.insertBefore(noteBox, controls);
     if (had) document.getElementById(had)?.focus({ preventScroll: true });
   }
 
@@ -313,6 +317,7 @@ export function start(root: HTMLElement) {
   }
 
   function renderPage() {
+    noteBox.replaceChildren(...[note.big && h('b', {}, note.big), h('p', {}, note.text), note.more && h('p', { class: 'more' }, note.more)].filter((n): n is HTMLParagraphElement => !!n));
     const isLast = stage.place.id === 'rooftop';
     const done = proof?.done === 'right';
     page.replaceChildren(
@@ -324,7 +329,7 @@ export function start(root: HTMLElement) {
         h('h1', {}, stage.name(lang))),
       h('h2', {}, t('notebook')),
       sentenceView(),
-      h('div', { class: 'note', role: 'status' }, note.big ? h('b', {}, note.big) : false, h('p', {}, note.text), note.more ? h('p', { class: 'more' }, note.more) : false),
+      noteBox,
       done && isLast ? h('div', { class: 'yours' }, h('p', {}, t('yours')), h('p', {}, t('air')), h('p', {}, t('about'))) : '',
       toolView() || '',
       h('div', { class: 'hint' }, button(`✎ ${t('hint')}`, ask, { id: 'hint' }), hintText ? h('p', { role: 'status' }, hintText) : false),
@@ -388,16 +393,17 @@ export function start(root: HTMLElement) {
     dialog.showModal();
   }
 
+  narrow.addEventListener('change', render);
   const observer = new ResizeObserver(() => { if (view.resize()) draw(); });
   observer.observe(canvas);
 
-  let held = false;
-  const point = (e: PointerEvent) => {
-    const p = view.at(e.clientX, e.clientY);
-    const x = (40 + 2 * 74) - p.dx, y = p.dy - (1000 - 74);
-    const long = Math.hypot(x, y), k = Math.min(1, 120 / (long / 1.6 || 1)) / 1.6;
-    aim = { dx: Math.max(-60, Math.min(100, Math.round(x * k))), dy: Math.max(-20, Math.min(110, Math.round(y * k))) };
-    draw();
+  // Pull from anywhere: the band follows how far the finger has moved, not where it started.
+  let from: { x: number; y: number; aim: typeof aim } | null = null;
+  const pulled = (e: PointerEvent) => {
+    const scale = 110 / Math.max(120, Math.min(240, canvas.clientWidth * 0.3));
+    const x = (from!.x - e.clientX) * scale, y = (e.clientY - from!.y) * scale;
+    const k = Math.min(1, 125 / (Math.hypot(x, y) || 1));
+    return { dx: Math.max(-60, Math.min(100, Math.round(x * k))), dy: Math.max(-20, Math.min(110, Math.round(y * k))) };
   };
   canvas.addEventListener('pointerdown', (e) => {
     if (busy) return;
@@ -413,19 +419,26 @@ export function start(root: HTMLElement) {
       return;
     }
     clear();
-    held = true;
+    from = { x: e.clientX, y: e.clientY, aim };
     canvas.setPointerCapture(e.pointerId);
     audio();
   });
-  canvas.addEventListener('pointermove', (e) => { if (held) point(e); });
-  canvas.addEventListener('pointerup', (e) => {
-    if (!held) return;
-    held = false;
-    const p = view.at(e.clientX, e.clientY);
-    // A tap is not a pull: only let go if the band was drawn back.
-    if (Math.hypot(p.x - 2, p.y - 1) > 0.5) void release();
+  const moved = (e: PointerEvent) => Math.hypot(e.clientX - from!.x, e.clientY - from!.y) > 16;
+  canvas.addEventListener('pointermove', (e) => {
+    if (!from) return;
+    aim = moved(e) ? pulled(e) : from.aim;
+    draw();
   });
-  canvas.addEventListener('pointercancel', () => { held = false; });
+  canvas.addEventListener('pointerup', (e) => {
+    if (!from) return;
+    // A tap, or a pull taken back, throws nothing.
+    const threw = moved(e);
+    aim = threw ? pulled(e) : from.aim;
+    from = null;
+    draw();
+    if (threw) void release();
+  });
+  canvas.addEventListener('pointercancel', () => { from = null; });
   canvas.addEventListener('keydown', (e) => {
     const step = e.shiftKey ? 10 : 2;
     const d = ({ ArrowUp: [0, step], ArrowDown: [0, -step], ArrowRight: [step, 0], ArrowLeft: [-step, 0] } as Record<string, [number, number]>)[e.key];
