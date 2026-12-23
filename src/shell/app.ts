@@ -1,6 +1,7 @@
 // The page: it holds the visit, turns taps into throws, and tells the player what happened.
 // The rules are in core/, the drawing in view.ts.
 import { load, save, type Book } from '../core/book.ts';
+import { tidy, type Blank } from '../core/generator.ts';
 import { HOME, SLOTS, type Slot } from '../core/laws.ts';
 import { PLACES, type Place } from '../core/places.ts';
 import { leastThrown } from '../core/proof.ts';
@@ -8,7 +9,7 @@ import proofs from '../core/proofs.json';
 import { begin, complete, describe, fill, prove, ready, throwButton, NEEDED, type Proving, type Session } from '../core/session.ts';
 import { DT, EVERY, fly, type Point, type Shot, type Weight } from '../core/sim.ts';
 import { say, type Key, type Lang } from '../strings.ts';
-import { ART, type Place as Art } from './art.ts';
+import { ART, blankPlace, type Place as Art } from './art.ts';
 import { button, h } from './dom.ts';
 import { air, audio, found, hum, mute, pluck, type Air } from './sound.ts';
 import { seconds, View, type Scene, type Trail } from './view.ts';
@@ -34,6 +35,29 @@ export const stageOf = (p: Place): Stage => ({
   proofs: (proofs as unknown as Record<string, Record<Weight, Shot>>)[p.id]!,
   name: (lang) => say(`p_${p.id}` as Key, lang),
 });
+
+/** Words a friend can say over the phone. */
+const WORDS = {
+  en: ['neem', 'kite', 'lantern', 'monsoon', 'tamarind', 'ferry', 'pebble', 'bangle', 'kettle', 'peacock', 'jasmine', 'well', 'mango', 'drum', 'comet', 'saffron', 'bamboo', 'otter', 'quilt', 'anvil'],
+  hi: ['नीम', 'पतंग', 'लालटेन', 'सावन', 'इमली', 'नाव', 'कंकड़', 'चूड़ी', 'केतली', 'मोर', 'चमेली', 'कुआँ', 'आम', 'ढोलक', 'तारा', 'केसर', 'बाँस', 'रज़ाई', 'झूला', 'दीया'],
+};
+export const newWord = (lang: Lang) => `${WORDS[lang][Math.floor(Math.random() * 20)]}-${Math.floor(Math.random() * 90) + 10}`;
+
+export const blankStage = (b: Blank): Stage => ({
+  place: { id: `word:${b.word}`, law: b.law, g: b.g, k: b.k, open: b.open },
+  art: blankPlace(b.seed),
+  proofs: b.proofs,
+  name: (lang) => say('blankName', lang, { w: b.word }),
+});
+
+function makeBlank(word: string): Promise<Blank> {
+  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  return new Promise((done, fail) => {
+    worker.onmessage = (e: MessageEvent<Blank>) => { worker.terminate(); done(e.data); };
+    worker.onerror = (e) => { worker.terminate(); fail(e); };
+    worker.postMessage(word);
+  });
+}
 
 export function start(root: HTMLElement) {
   let book: Book = load(store);
@@ -340,7 +364,7 @@ export function start(root: HTMLElement) {
 
   function next() {
     const i = PLACES.findIndex((p) => p.id === stage.place.id);
-    const after = PLACES[i + 1] ?? PLACES.find((p) => !(p.id in book.pages));
+    const after = i < 0 ? undefined : PLACES[i + 1] ?? PLACES.find((p) => !(p.id in book.pages));
     if (after) enter(stageOf(after));
     else openPlaces();
   }
@@ -369,26 +393,49 @@ export function start(root: HTMLElement) {
       const pg = book.pages[p.id]!;
       return `${say(`p_${p.id}` as Key, lang)}${pg.title ? ` — ${pg.title}` : ''}\n  ${lawText(pg.law, p.open)}`;
     });
+    for (const [id, pg] of Object.entries(book.pages)) if (id.startsWith('word:')) lines.push(`${t('blankName', { w: id.slice(5) })}\n  ${lawText(pg.law, Object.keys(SLOTS) as Slot[])}`);
     const url = URL.createObjectURL(new Blob([`${t('fileHead')}\n\n${lines.join('\n\n')}\n`], { type: 'text/plain;charset=utf-8' }));
     const a = h('a', { href: url, download: 'other-laws-notebook.txt' });
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  function blankForm() {
+    const status = h('p', { role: 'status' });
+    const word = h('input', { id: 'word', value: newWord(lang), maxlength: 24, autocomplete: 'off' });
+    const go = async () => {
+      const w = tidy(word.value);
+      if (!w) return;
+      status.textContent = t('making');
+      const made = await makeBlank(w);
+      if (!dialog.open) return; // they changed their mind
+      dialog.close();
+      enter(blankStage(made));
+    };
+    return h('div', { class: 'blank' },
+      h('h2', {}, t('blank')), h('p', {}, t('blankHelp')),
+      h('label', {}, t('blankWord'), word),
+      h('div', { class: 'row' }, button(t('blankNew'), () => { word.value = newWord(lang); }, { id: 'new-word' }), button(t('blankGo'), () => void go(), { id: 'blank-go', class: 'main' })),
+      status);
+  }
+
   function openPlaces() {
     const solvedPlaces = PLACES.filter((p) => p.id in book.pages);
+    const blanks = Object.keys(book.pages).filter((id) => id.startsWith('word:'));
     dialog.replaceChildren(
       h('div', { class: 'row' }, h('h2', {}, t('places')), button(t('close'), () => dialog.close(), { id: 'close' })),
       h('ol', {}, ...PLACES.map((p, i) => h('li', {}, button(`${i + 1}. ${say(`p_${p.id}` as Key, lang)}${p.id in book.pages ? ' ✓' : ''}`, () => { dialog.close(); enter(stageOf(p)); }, { id: `place-${p.id}`, 'aria-current': p.id === stage.place.id ? 'page' : undefined })))),
+      blankForm(),
       h('h2', {}, t('bookTitle')),
-      solvedPlaces.length
+      solvedPlaces.length || blanks.length
         ? h('div', { class: 'book' }, ...solvedPlaces.map((p) => h('article', {},
           thumb(p),
           h('div', {}, h('h3', {}, say(`p_${p.id}` as Key, lang)), h('p', {}, lawText(book.pages[p.id]!.law, p.open)),
             h('label', {}, t('giveTitle'), h('input', { id: `title-${p.id}`, maxlength: 60, value: book.pages[p.id]!.title, oninput: (e) => keep({ pages: { ...book.pages, [p.id]: { ...book.pages[p.id]!, title: (e.target as HTMLInputElement).value } } }) })),
-            h('details', {}, h('summary', {}, t('physicist')), h('p', { class: 'math' }, formula(p)))))))
+            h('details', {}, h('summary', {}, t('physicist')), h('p', { class: 'math' }, formula(p.law)))))),
+          ...blanks.map((id) => h('article', {}, h('div', {}, h('h3', {}, t('blankName', { w: id.slice(5) })), h('p', {}, lawText(book.pages[id]!.law, Object.keys(SLOTS) as Slot[]))))))
         : h('p', {}, t('bookEmpty')),
-      solvedPlaces.length ? button(t('copy'), copyNotebook, { id: 'copy' }) : '',
+      solvedPlaces.length || blanks.length ? button(t('copy'), copyNotebook, { id: 'copy' }) : '',
     );
     dialog.showModal();
   }
@@ -453,8 +500,7 @@ export function start(root: HTMLElement) {
   });
 
   /** The law as a physicist would write it, for those who ask. */
-  function formula(p: Place) {
-    const l = p.law;
+  function formula(l: Place['law']) {
     const g = l.weight === 'heavy' ? 'g·m/2' : l.weight === 'light' ? 'g·2/m' : 'g';
     const where = l.place === 'thin' ? ' / (1 + y/5)²' : l.place === 'thick' ? ' · (1 + y/5)' : l.place === 'far' ? ' · (0.4 + x/10)' : '';
     const when = l.time === 'late' ? ',  t > 0.75' : l.time === 'waves' ? ' · (1 + w(t)),  period 1.5' : '';

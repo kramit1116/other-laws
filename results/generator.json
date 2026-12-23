@@ -1,0 +1,12 @@
+{
+ "words": 1000,
+ "withClearProof": 1000,
+ "solvedFromFourThrows": "400 of 400 checked",
+ "differentLaws": 47,
+ "msToMake": {
+  "median": 163,
+  "p95": 850,
+  "worst": 1817
+ },
+ "note": "times are in the build machine with four workers running"
+}
