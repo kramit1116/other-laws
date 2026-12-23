@@ -1,0 +1,460 @@
+// The page: it holds the visit, turns taps into throws, and tells the player what happened.
+// The rules are in core/, the drawing in view.ts.
+import { load, save, type Book } from '../core/book.ts';
+import { HOME, SLOTS, type Slot } from '../core/laws.ts';
+import { PLACES, type Place } from '../core/places.ts';
+import { leastThrown } from '../core/proof.ts';
+import proofs from '../core/proofs.json';
+import { begin, complete, describe, fill, prove, ready, throwButton, NEEDED, type Proving, type Session } from '../core/session.ts';
+import { DT, EVERY, fly, type Point, type Shot, type Weight } from '../core/sim.ts';
+import { say, type Key, type Lang } from '../strings.ts';
+import { ART, type Place as Art } from './art.ts';
+import { button, h } from './dom.ts';
+import { air, audio, found, hum, mute, pluck, type Air } from './sound.ts';
+import { seconds, View, type Scene, type Trail } from './view.ts';
+
+const query = new URLSearchParams(location.search);
+// `?speed=8` shortens every flight, so the browser tests can play whole games.
+const speed = Math.max(1, Number(query.get('speed')) || 1);
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const store = (() => { try { return window.localStorage; } catch { return undefined; } })();
+
+const AIRS: Record<string, Air> = { terraces: 'crickets', courtyard: 'crickets', chimneys: 'wind', pond: 'water', reeds: 'water', pines: 'wind', stairwell: 'still', railway: 'wind', clocktower: 'still', harbour: 'water', greenhouse: 'crickets', rooftop: 'wind' };
+
+export interface Stage {
+  place: Place;
+  art: Art;
+  proofs: Record<Weight, Shot>;
+  name: (lang: Lang) => string;
+}
+
+export const stageOf = (p: Place): Stage => ({
+  place: p,
+  art: ART[p.id]!,
+  proofs: (proofs as unknown as Record<string, Record<Weight, Shot>>)[p.id]!,
+  name: (lang) => say(`p_${p.id}` as Key, lang),
+});
+
+export function start(root: HTMLElement) {
+  let book: Book = load(store);
+  let lang: Lang = book.lang ?? (navigator.language.startsWith('hi') ? 'hi' : 'en');
+  const t = (k: Key, v?: Record<string, string | number>) => say(k, lang, v);
+  const keep = (change: Partial<Book>) => { book = { ...book, ...change }; save(store, book); };
+  mute(book.quiet);
+
+  let stage: Stage;
+  let visit: Session;
+  let trails: Trail[] = [];
+  let aim = { dx: 55, dy: 55 };
+  let weight: Weight = 2;
+  let flight: { path: Point[]; at: number; m: Weight } | null = null;
+  let proof: (Proving & { drawn: number; at: number; done: 'right' | 'parted' | null; glow: number }) | null = null;
+  let note: { text: string; big?: string; more?: string } = { text: '' };
+  let solved = false;
+  let solvedAt = 0;
+  const thread: Scene['thread'] = { from: null, to: null };
+  let clock: Point | null = null;
+  let tool: 'thread' | 'clock' | null = null;
+  const hints: Partial<Record<Slot, number>> = {};
+  let hintText = '';
+  let run = 0; // flights belonging to a place already left are dropped
+  let busy = false;
+
+  const canvas = h('canvas', { tabindex: 0, role: 'application' });
+  const controls = h('div', { id: 'controls' });
+  const page = h('aside', { id: 'page' });
+  const dialog = h('dialog', { id: 'places' });
+  const live = h('p', { class: 'sr', 'aria-live': 'polite' });
+  root.replaceChildren(h('main', {}, h('section', { id: 'view' }, canvas, controls), page), dialog, live);
+  const view = new View(canvas);
+
+  const scene = (): Scene => ({
+    trails,
+    held: flight || proof ? (proof && !proof.done ? { ...proof.shot, show: false } : null) ?? (flight ? null : { ...aim, m: weight, show: !proof }) : { ...aim, m: weight, show: true },
+    flying: flight,
+    proof: proof ? { guess: proof.guess, real: proof.real, drawn: proof.drawn, at: proof.at, m: proof.shot.m, done: proof.done, widest: proof.widest, glow: proof.glow } : null,
+    thread,
+    clock,
+    alive: solved ? (calm.matches ? 0 : (performance.now() - solvedAt) / 1000) : null,
+  });
+  const draw = () => view.draw(scene());
+
+  let looping = false;
+  const stir = () => {
+    if (looping) return;
+    looping = true;
+    const go = () => {
+      if (!solved || calm.matches) { looping = false; draw(); return; }
+      if (!busy) draw();
+      requestAnimationFrame(go);
+    };
+    requestAnimationFrame(go);
+  };
+
+  /** Plays `steps` simulation steps in time; calls `each` with the step reached. False if the place was left. */
+  function play(steps: number, rate: number, each: (i: number) => void): Promise<boolean> {
+    const mine = run;
+    return new Promise((done) => {
+      const t0 = performance.now();
+      const go = (now: number) => {
+        if (mine !== run) return done(false);
+        const i = Math.max(0, Math.min(steps, Math.round(((now - t0) / 1000 / DT) * rate * speed)));
+        each(i);
+        draw();
+        if (i < steps) requestAnimationFrame(go);
+        else done(true);
+      };
+      requestAnimationFrame(go);
+    });
+  }
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms / speed));
+
+  function enter(next: Stage) {
+    run++;
+    busy = false;
+    stage = next;
+    visit = begin(next.place);
+    trails = [];
+    flight = proof = null;
+    thread.from = thread.to = clock = null;
+    tool = null;
+    hintText = '';
+    for (const k of Object.keys(hints)) delete hints[k as Slot];
+    aim = { dx: 55, dy: 55 };
+    weight = 2;
+    solved = next.place.id in book.pages;
+    solvedAt = performance.now();
+    if (solved) {
+      const law = book.pages[next.place.id]!.law;
+      for (const slot of next.place.open) visit = fill(visit, slot, law[slot] as never);
+    }
+    note = { text: t('pull') };
+    view.setPlace(next.art);
+    air(AIRS[next.place.id] ?? 'still');
+    render();
+    draw();
+    if (solved) stir();
+  }
+
+  async function release() {
+    if (busy) return;
+    busy = true;
+    const shot: Shot = { ...aim, m: weight };
+    const thrown = throwButton(visit, shot);
+    proof = null;
+    clock = null;
+    const path = thrown.path;
+    flight = { path, at: 0, m: shot.m };
+    render();
+    audio();
+    pluck(98 * (shot.m === 4 ? 0.75 : shot.m === 1 ? 1.5 : 1));
+    hum(path.map((p) => p[1]), seconds(path) / speed, 0.05);
+    if (!(await play(path.length - 1, 1, (i) => { flight!.at = i; }))) return;
+    visit = thrown.session;
+    trails = [...trails, { path, m: shot.m }].slice(-5);
+    flight = null;
+    busy = false;
+    const d = describe(path);
+    note = { text: visit.seen.length < NEEDED ? t('first') : complete(visit) ? t('ready') : t('fillAll'), more: `${t('landed', d)} ${t('crowd', { x: d.crowdX, y: d.crowdY })}` };
+    render();
+    draw();
+  }
+
+  async function future() {
+    if (busy || !ready(visit)) return;
+    busy = true;
+    const p = prove(visit, stage.proofs);
+    flight = null;
+    clock = null;
+    tool = null;
+    thread.from = thread.to = null;
+    weight = p.shot.m;
+    proof = { ...p, drawn: 0, at: -1, done: null, glow: 0 };
+    note = { text: t('drawing') };
+    render();
+    canvas.scrollIntoView({ block: 'nearest' });
+    audio();
+    hum(p.guess.map((q) => q[1]), seconds(p.guess) / 2 / speed);
+    if (!(await play(p.guess.length - 1, 2, (i) => { proof!.drawn = i; }))) return;
+    await wait(900);
+    note = { text: t('watching') };
+    render();
+    pluck(98);
+    hum(p.guess.map((q) => q[1]), seconds(p.guess) / speed, 0.08);
+    hum(p.real.map((q) => q[1]), seconds(p.real) / speed, 0.1);
+    if (!(await play(p.real.length - 1, 1, (i) => { proof!.at = i; }))) return;
+    if (p.verdict === 'right') {
+      proof!.done = 'right';
+      const first = !(stage.place.id in book.pages);
+      keep({ pages: { ...book.pages, [stage.place.id]: { law: stage.place.law, title: book.pages[stage.place.id]?.title ?? '' } } });
+      if (first) solvedAt = performance.now();
+      solved = true;
+      found();
+      note = { big: t('worked'), text: t('same') };
+      render();
+      if (!(await play(150, 1, (i) => { proof!.glow = i / 150; }))) return;
+      stir();
+    } else {
+      proof!.done = 'parted';
+      const n = p.widest, a = p.guess[Math.min(n, p.guess.length - 1)]!, b = p.real[Math.min(n, p.real.length - 1)]!;
+      const up = b[1] - a[1], side = b[0] - a[0];
+      const bits = [
+        Math.abs(up) >= 0.2 ? `${Math.abs(up).toFixed(1)} ${t(up > 0 ? 'higher' : 'lower')}` : '',
+        Math.abs(side) >= 0.2 ? `${Math.abs(side).toFixed(1)} ${t(side > 0 ? 'rightward' : 'leftward')}` : '',
+      ].filter(Boolean).join(t('and'));
+      const how = bits ? t('partedHow', { t: (n * DT).toFixed(1), bits }) : '';
+      const ask: Record<Slot, Key> = { weight: 'askWeight', place: 'askPlace', motion: 'askMotion', time: 'askTime' };
+      note = p.verdict === 'almost' ? { text: t('almost') } : p.verdict === 'agrees' ? { text: t('agrees') } : { text: `${t('parted')} ${p.slot ? t(ask[p.slot]) : ''}`, more: how };
+      pluck(110, 0, 0.08);
+    }
+    busy = false;
+    render();
+    draw();
+  }
+
+  /** Back to aiming, after a proof has been looked at. */
+  function clear() {
+    if (busy || !proof) return;
+    proof = null;
+    note = { text: t('ready') };
+    render();
+    draw();
+  }
+
+  function ask() {
+    const slot = stage.place.open.find((s) => visit.filled[s] !== stage.place.law[s]) ?? stage.place.open[0]!;
+    const n = Math.min(3, (hints[slot] ?? 0) + 1);
+    hints[slot] = n;
+    hintText = t(`hint${slot[0]!.toUpperCase()}${slot.slice(1)}${n}` as Key);
+    render();
+  }
+
+  // ---------- the page ----------
+
+  const focusKey = () => (document.activeElement as HTMLElement | null)?.id || '';
+  function render() {
+    const had = focusKey();
+    document.documentElement.lang = lang;
+    document.title = t('title');
+    canvas.setAttribute('aria-label', t('worldLabel'));
+    renderControls();
+    renderPage();
+    if (had) document.getElementById(had)?.focus({ preventScroll: true });
+  }
+
+  function choice(group: string, value: string, label: string, checked: boolean, onpick: () => void, disabled = false) {
+    return h('label', { class: 'tile' }, h('input', { type: 'radio', name: group, value, id: `${group}-${value}`, checked, disabled, onchange: onpick }), h('span', {}, label));
+  }
+
+  function renderControls() {
+    const names: Record<Weight, Key> = { 1: 'light', 2: 'middle', 4: 'heavy' };
+    const solvedNow = proof?.done === 'right';
+    controls.replaceChildren(
+      h('fieldset', { class: 'balls' }, h('legend', { class: 'sr' }, t('ball')),
+        ...([1, 2, 4] as Weight[]).map((m) => choice('ball', String(m), `${'•'.repeat(m)} ${t(names[m])}`, weight === m, () => { weight = m; clear(); draw(); }, busy))),
+      h('div', { class: 'row' },
+        button(t('go'), () => { clear(); void release(); }, { id: 'go', disabled: busy }),
+        solvedNow
+          ? button(t('next'), () => next(), { id: 'next', class: 'main' })
+          : button(t('prove'), () => { proof = null; void future(); }, { id: 'prove', class: 'main', 'aria-disabled': busy || !ready(visit) ? 'true' : 'false' })),
+    );
+    const go = controls.querySelector('#prove');
+    go?.addEventListener('click', () => {
+      if (ready(visit) || busy) return;
+      note = { text: visit.seen.length < NEEDED ? t('needThrows') : t('fillAll') };
+      render();
+    });
+  }
+
+  function sentenceView() {
+    return h('div', { class: 'sentence' }, ...(Object.keys(SLOTS) as Slot[]).map((slot) => {
+      const q = t(`q${slot[0]!.toUpperCase()}${slot.slice(1)}` as Key);
+      // A gap that is not open reads as it does at home; the last gap is left out where it could not be doubted.
+      if (!stage.place.open.includes(slot)) return slot === 'time' ? false : h('p', {}, `${q} `, h('b', {}, t(`${slot}_${HOME[slot]}` as Key)), '।.'[lang === 'hi' ? 0 : 1]!);
+      return h('fieldset', { class: 'gap' }, h('legend', {}, q), h('div', { class: 'tiles' },
+        ...SLOTS[slot].map((tile) => choice(slot, tile, t(`${slot}_${tile}` as Key), visit.filled[slot] === tile, () => {
+          visit = fill(visit, slot, tile as never);
+          clear();
+          if (complete(visit) && visit.seen.length >= NEEDED) note = { text: t('ready') };
+          pluck(330, 0, 0.05, 0.2);
+          render();
+        }, busy))));
+    }));
+  }
+
+  function toolView(): Node | false {
+    if (!trails.length) return false;
+    const dots = trails.flatMap((tr, i) => tr.path.filter((_, k) => k % EVERY === 0).map((p, k) => ({ p, label: `${i + 1} · ${t('threadDot', { n: k + 1 })} (${p[0].toFixed(1)}, ${p[1].toFixed(1)})`, id: `${i}:${k}` })));
+    const pickList = (which: 'from' | 'to') => h('label', {}, t(which === 'from' ? 'threadFrom' : 'threadTo'),
+      h('select', { id: `thread-${which}`, onchange: (e) => { thread[which] = dots.find((d) => d.id === (e.target as HTMLSelectElement).value)?.p ?? null; render(); draw(); } },
+        h('option', { value: '' }, '–'),
+        ...dots.map((d) => h('option', { value: d.id, selected: thread[which] === d.p }, d.label))));
+    const toggle = (which: 'thread' | 'clock') => button(t(which), () => { tool = tool === which ? null : which; thread.from = thread.to = clock = null; clear(); render(); draw(); }, { id: which, 'aria-pressed': tool === which ? 'true' : 'false' });
+    const last = trails[trails.length - 1]!.path;
+    const readout = h('p', { id: 'clock-read' });
+    const slide = h('input', {
+      type: 'range', id: 'clock-slide', min: 0, max: last.length - 1, step: 3, value: 0, 'aria-label': t('clockHelp'),
+      oninput: () => {
+        const i = Number(slide.value);
+        clock = last[i]!;
+        readout.textContent = t('clockAt', { t: (i * DT).toFixed(2), x: clock[0].toFixed(1), y: clock[1].toFixed(1) });
+        slide.setAttribute('aria-valuetext', readout.textContent);
+        draw();
+      },
+    });
+    const at = stage.place.id;
+    const has = { thread: at !== 'terraces' && at !== 'courtyard' && at !== 'chimneys', clock: PLACES.findIndex((p) => p.id === at) >= 6 || !PLACES.some((p) => p.id === at) };
+    if (!has.thread && !has.clock) return false;
+    return h('div', { class: 'tools' },
+      h('div', { class: 'row' }, has.thread && toggle('thread'), has.clock && toggle('clock')),
+      tool === 'thread' && h('div', {}, h('p', {}, t('threadHelp')), pickList('from'), pickList('to'),
+        h('p', { role: 'status' }, thread.from && thread.to ? t('threadIs', { n: Math.hypot(thread.from[0] - thread.to[0], thread.from[1] - thread.to[1]).toFixed(1) }) : '')),
+      tool === 'clock' && h('div', {}, h('p', {}, t('clockHelp')), slide, readout));
+  }
+
+  function renderPage() {
+    const isLast = stage.place.id === 'rooftop';
+    const done = proof?.done === 'right';
+    page.replaceChildren(
+      h('header', {},
+        h('div', { class: 'row top' },
+          button(t('places'), openPlaces, { id: 'open-places' }),
+          button(t(book.quiet ? 'soundOff' : 'soundOn'), () => { keep({ quiet: !book.quiet }); mute(book.quiet); if (!book.quiet) air(AIRS[stage.place.id] ?? 'still'); render(); }, { id: 'sound', 'aria-pressed': book.quiet ? 'true' : 'false' }),
+          button(t('otherLang'), () => { lang = lang === 'en' ? 'hi' : 'en'; keep({ lang }); note = { text: t(visit.seen.length ? 'first' : 'pull') }; hintText = ''; render(); }, { id: 'lang' })),
+        h('h1', {}, stage.name(lang))),
+      h('h2', {}, t('notebook')),
+      sentenceView(),
+      h('div', { class: 'note', role: 'status' }, note.big ? h('b', {}, note.big) : false, h('p', {}, note.text), note.more ? h('p', { class: 'more' }, note.more) : false),
+      done && isLast ? h('div', { class: 'yours' }, h('p', {}, t('yours')), h('p', {}, t('air')), h('p', {}, t('about'))) : '',
+      toolView() || '',
+      h('div', { class: 'hint' }, button(`✎ ${t('hint')}`, ask, { id: 'hint' }), hintText ? h('p', { role: 'status' }, hintText) : false),
+    );
+  }
+
+  // ---------- places and the notebook ----------
+
+  function next() {
+    const i = PLACES.findIndex((p) => p.id === stage.place.id);
+    const after = PLACES[i + 1] ?? PLACES.find((p) => !(p.id in book.pages));
+    if (after) enter(stageOf(after));
+    else openPlaces();
+  }
+
+  const lawText = (law: Book['pages'][string]['law'], open: Slot[]) =>
+    open.map((s) => `${t(`q${s[0]!.toUpperCase()}${s.slice(1)}` as Key)} ${t(`${s}_${law[s]}` as Key)}`).join(lang === 'hi' ? '। ' : '. ') + (lang === 'hi' ? '।' : '.');
+
+  function thumb(p: Place) {
+    const c = h('canvas', { width: 240, height: 135, 'aria-hidden': 'true' });
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = ART[p.id]!.paper;
+    ctx.fillRect(0, 0, 240, 135);
+    ctx.scale(0.125, 0.125);
+    ART[p.id]!.draw(ctx);
+    const path = fly(p.law, p.g, p.k, stageOf(p).proofs[leastThrown([])]);
+    ctx.strokeStyle = '#ffd873';
+    ctx.lineWidth = 16;
+    ctx.beginPath();
+    for (const [x, y] of path) ctx.lineTo(x * 74 + 40, 1000 - y * 74);
+    ctx.stroke();
+    return c;
+  }
+
+  function copyNotebook() {
+    const lines = PLACES.filter((p) => p.id in book.pages).map((p) => {
+      const pg = book.pages[p.id]!;
+      return `${say(`p_${p.id}` as Key, lang)}${pg.title ? ` — ${pg.title}` : ''}\n  ${lawText(pg.law, p.open)}`;
+    });
+    const url = URL.createObjectURL(new Blob([`${t('fileHead')}\n\n${lines.join('\n\n')}\n`], { type: 'text/plain;charset=utf-8' }));
+    const a = h('a', { href: url, download: 'other-laws-notebook.txt' });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function openPlaces() {
+    const solvedPlaces = PLACES.filter((p) => p.id in book.pages);
+    dialog.replaceChildren(
+      h('div', { class: 'row' }, h('h2', {}, t('places')), button(t('close'), () => dialog.close(), { id: 'close' })),
+      h('ol', {}, ...PLACES.map((p, i) => h('li', {}, button(`${i + 1}. ${say(`p_${p.id}` as Key, lang)}${p.id in book.pages ? ' ✓' : ''}`, () => { dialog.close(); enter(stageOf(p)); }, { id: `place-${p.id}`, 'aria-current': p.id === stage.place.id ? 'page' : undefined })))),
+      h('h2', {}, t('bookTitle')),
+      solvedPlaces.length
+        ? h('div', { class: 'book' }, ...solvedPlaces.map((p) => h('article', {},
+          thumb(p),
+          h('div', {}, h('h3', {}, say(`p_${p.id}` as Key, lang)), h('p', {}, lawText(book.pages[p.id]!.law, p.open)),
+            h('label', {}, t('giveTitle'), h('input', { id: `title-${p.id}`, maxlength: 60, value: book.pages[p.id]!.title, oninput: (e) => keep({ pages: { ...book.pages, [p.id]: { ...book.pages[p.id]!, title: (e.target as HTMLInputElement).value } } }) })),
+            h('details', {}, h('summary', {}, t('physicist')), h('p', { class: 'math' }, formula(p)))))))
+        : h('p', {}, t('bookEmpty')),
+      solvedPlaces.length ? button(t('copy'), copyNotebook, { id: 'copy' }) : '',
+    );
+    dialog.showModal();
+  }
+
+  const observer = new ResizeObserver(() => { if (view.resize()) draw(); });
+  observer.observe(canvas);
+
+  let held = false;
+  const point = (e: PointerEvent) => {
+    const p = view.at(e.clientX, e.clientY);
+    const x = (40 + 2 * 74) - p.dx, y = p.dy - (1000 - 74);
+    const long = Math.hypot(x, y), k = Math.min(1, 120 / (long / 1.6 || 1)) / 1.6;
+    aim = { dx: Math.max(-60, Math.min(100, Math.round(x * k))), dy: Math.max(-20, Math.min(110, Math.round(y * k))) };
+    draw();
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    if (busy) return;
+    if (tool === 'thread') {
+      const dot = view.dotAt(trails, e.clientX, e.clientY);
+      if (dot) {
+        if (!thread.from || thread.to) [thread.from, thread.to] = [dot, null];
+        else thread.to = dot;
+        pluck(440, 0, 0.06, 0.3);
+        render();
+        draw();
+      }
+      return;
+    }
+    clear();
+    held = true;
+    canvas.setPointerCapture(e.pointerId);
+    audio();
+  });
+  canvas.addEventListener('pointermove', (e) => { if (held) point(e); });
+  canvas.addEventListener('pointerup', (e) => {
+    if (!held) return;
+    held = false;
+    const p = view.at(e.clientX, e.clientY);
+    // A tap is not a pull: only let go if the band was drawn back.
+    if (Math.hypot(p.x - 2, p.y - 1) > 0.5) void release();
+  });
+  canvas.addEventListener('pointercancel', () => { held = false; });
+  canvas.addEventListener('keydown', (e) => {
+    const step = e.shiftKey ? 10 : 2;
+    const d = ({ ArrowUp: [0, step], ArrowDown: [0, -step], ArrowRight: [step, 0], ArrowLeft: [-step, 0] } as Record<string, [number, number]>)[e.key];
+    if (d && !busy) {
+      clear();
+      aim = { dx: Math.max(-60, Math.min(100, aim.dx + d[0])), dy: Math.max(-20, Math.min(110, aim.dy + d[1])) };
+      live.textContent = t('aim', { x: aim.dx, y: aim.dy });
+      draw();
+      e.preventDefault();
+    }
+    if (e.key === 'Enter' || e.key === ' ') { clear(); void release(); e.preventDefault(); }
+  });
+
+  /** The law as a physicist would write it, for those who ask. */
+  function formula(p: Place) {
+    const l = p.law;
+    const g = l.weight === 'heavy' ? 'g·m/2' : l.weight === 'light' ? 'g·2/m' : 'g';
+    const where = l.place === 'thin' ? ' / (1 + y/5)²' : l.place === 'thick' ? ' · (1 + y/5)' : l.place === 'far' ? ' · (0.4 + x/10)' : '';
+    const when = l.time === 'late' ? ',  t > 0.75' : l.time === 'waves' ? ' · (1 + w(t)),  period 1.5' : '';
+    const moving = l.motion === 'tires' ? '  −k·v' : l.motion === 'curls' ? '  +k·(−v_y, v_x)' : '';
+    return `dv/dt = (0, −${g}${where}${when})${moving}${l.weight === 'sideways' ? ';  v_x(0) ∝ 1/m' : ''}`;
+  }
+
+  void document.fonts.load('20px Kalam', 'क a').finally(() => {
+    const first = PLACES.find((p) => !(p.id in book.pages)) ?? PLACES[0]!;
+    view.resize();
+    enter(stageOf(first));
+    view.resize();
+    draw();
+  });
+}
+
