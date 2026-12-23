@@ -40,11 +40,11 @@ jobs:
       - run: npm run build
       - run: cargo build --release --locked
         working-directory: src-windows
-      - name: Start it once and wait for the page to load
+      - name: Start it once and wait for the game to draw
         shell: pwsh
         run: |
           $p = Start-Process -FilePath src-windows/target/release/other-laws.exe -ArgumentList '--smoke' -PassThru
-          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'the page did not load in a minute' }
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'the game did not draw in a minute' }
           if ($p.ExitCode -ne 0) { throw "exit code $($p.ExitCode)" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

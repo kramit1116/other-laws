@@ -19,7 +19,6 @@ export const S = {
   go: t('छोड़ें', 'Let go'),
   prove: t('आगे का रास्ता खींचें', 'Draw the future'),
   next: t('अगली जगह', 'Next place'),
-  again: t('फिर से खेलें', 'Play here again'),
   worldLabel: t('जगह। तीर के बटनों से निशाना लगाएँ, Enter से छोड़ें।', 'The place. Aim with the arrow keys, let go with Enter.'),
   aim: t('निशाना: दाईं ओर {x}, ऊपर {y}', 'Aim: {x} across, {y} up'),
   landed: t('बटन {across} तक गया, {up} ऊँचा उठा, {seconds} सेकंड लगे।', 'It reached {across} across, rose to {up}, and took {seconds} seconds.'),
@@ -37,6 +36,7 @@ export const S = {
   almost: t('आपके नियम का आकार सही है। बस एक और बटन फेंकिए, ताकि पता चले कि असर कितना है।', 'Your law has the right shape. One more trail will settle how strong it is.'),
   agrees: t('इस बार दोनों साथ चले। किसी और बटन से कुछ और फेंकिए, फिर रास्ता खींचिए।', 'They agreed this once. Throw another button somewhere new, then draw again.'),
   parted: t('यहाँ दुनिया अपने रास्ते चली। दोनों रेखाएँ पन्ने पर हैं।', 'The world went its own way here. Both lines are on the page.'),
+  partedOff: t('यहाँ दुनिया अपने रास्ते चली। आपकी खींची रेखा पन्ने से बाहर निकल जाती है।', 'The world went its own way here. The line you drew runs off the page.'),
   partedHow: t('{t} सेकंड के बाद रास्ते अलग हुए। दुनिया का बटन आपके बटन से {bits} था।', 'They parted after {t} seconds. The world’s button was then {bits} than yours.'),
   and: t(' और ', ' and '),
   higher: t('ऊपर', 'higher'),
@@ -46,6 +46,7 @@ export const S = {
 
   askWeight: t('क्या हर बटन का रास्ता एक जैसा था?', 'Did every button make the same curve?'),
   askPlace: t('क्या बिंदु ऊपर भी उतने ही पास हैं जितने नीचे?', 'Are the dots as crowded high up as low down?'),
+  askPlaceSide: t('क्या बिंदु दाईं ओर भी उतने ही पास हैं जितने बाईं ओर?', 'Are the dots as crowded on the right as on the left?'),
   askMotion: t('जब कुछ ख़ास नहीं खींचता, तब बटन क्या करता है?', 'What does it do when nothing much pulls it?'),
   askTime: t('क्या रास्ते का पहला टुकड़ा बाक़ी जैसा ही है?', 'Is the first part of a trail like the rest of it?'),
 
@@ -75,6 +76,8 @@ export const S = {
   hintPlace1: t('क्या यह जगह हर कोने में एक जैसी है?', 'Is this place the same in every corner?'),
   hintPlace2: t('बहुत ऊँचा फेंकिए, फिर नीचा। क्या मोड़ का आकार बदलता है?', 'Throw very high, then low. Does the bend keep its shape?'),
   hintPlace3: t('ऊँची रेखा के बिंदुओं का अंतर धागे से नापिए: ऊपर और नीचे, कहाँ मोड़ तेज़ है?', 'Measure the gaps of a tall trail with the thread: does it bend harder up high or down low?'),
+  hintPlaceSide2: t('एक बटन पास गिराइए, एक बहुत दूर दाईं ओर भेजिए। क्या दोनों एक तरह मुड़ते हैं?', 'Drop one button near, send one far to the right. Do they bend the same way?'),
+  hintPlaceSide3: t('धागे से बिंदुओं का अंतर नापिए: बाईं ओर और दाईं ओर, कहाँ मोड़ तेज़ है?', 'Measure the gaps with the thread: does a trail bend harder on the left or on the right?'),
   hintMotion1: t('अगर कुछ न खींचे, तो क्या बटन सीधा जाएगा?', 'If nothing pulled it, would it go straight?'),
   hintMotion2: t('सीधा ऊपर फेंकिए। क्या वह उसी रास्ते लौटता है?', 'Throw straight up. Does it come back the way it went?'),
   hintMotion3: t('ऊपर जाने और नीचे आने के बिंदु मिलाइए: कौन ज़्यादा पास-पास हैं?', 'Compare the dots going up with the dots coming down: which are closer together?'),
@@ -91,7 +94,6 @@ export const S = {
   clock: t('धीमी घड़ी', 'Slow clock'),
   clockHelp: t('आख़िरी फेंक को धीरे देखिए। पट्टी खिसकाकर समय रोकिए।', 'Watch the last throw slowly. Slide to stop time.'),
   clockAt: t('{t} सेकंड · बटन ({x}, {y}) पर', '{t} seconds · button at ({x}, {y})'),
-  trail: t('कौन-सी रेखा', 'Which trail'),
 
   bookTitle: t('आपकी कॉपी', 'Your notebook'),
   bookEmpty: t('अभी कोरी है। पहली जगह का नियम ढूँढिए।', 'Still blank. Find the law of the first place.'),
@@ -107,6 +109,9 @@ export const S = {
   blankGo: t('इस पन्ने पर जाएँ', 'Go to this page'),
   blankNew: t('नया शब्द', 'A new word'),
   making: t('पन्ना बन रहा है…', 'Drawing the page…'),
+  blankNeeds: t('शब्द में कोई अक्षर या अंक लिखिए।', 'Use a word with letters or numbers.'),
+  blankFailed: t('पन्ना नहीं बन पाया। एक बार फिर दबाइए।', 'The page could not be drawn. Press once more.'),
+  blankOpen: t('यह पन्ना खोलें', 'Open this page'),
   blankName: t('कोरा पन्ना: {w}', 'Blank page: {w}'),
 
   p_terraces: t('सीढ़ीदार खेत', 'Terraced fields'),

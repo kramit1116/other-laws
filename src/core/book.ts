@@ -6,6 +6,8 @@ export interface Page { law: Law; title: string }
 export interface Book {
   lang: Lang | null;
   quiet: boolean;
+  /** The blank page last opened and not yet solved, so that it is not lost. */
+  word?: string;
   /** Solved places, by id (or seed, for a blank page). */
   pages: Record<string, Page>;
 }
@@ -23,7 +25,7 @@ export function load(store: Store | undefined): Book {
     for (const [id, p] of Object.entries(raw.pages ?? {})) {
       if (p && typeof p === 'object' && p.law && known.has(lawName(p.law))) pages[id] = { law: p.law, title: String(p.title ?? '').slice(0, 60) };
     }
-    return { lang: raw.lang === 'hi' || raw.lang === 'en' ? raw.lang : null, quiet: raw.quiet === true, pages };
+    return { lang: raw.lang === 'hi' || raw.lang === 'en' ? raw.lang : null, quiet: raw.quiet === true, ...(typeof raw.word === 'string' && raw.word ? { word: raw.word.slice(0, 24) } : {}), pages };
   } catch {
     return fresh();
   }

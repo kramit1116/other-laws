@@ -3,6 +3,8 @@
 let ctx: AudioContext | undefined;
 let out: GainNode | undefined;
 let room: { stop: () => void } | undefined;
+/** Everything that belongs to one throw or proof hangs here, so that leaving a place can cut it. */
+let moment: GainNode | undefined;
 let muted = false;
 
 /** Browsers only allow sound after a tap, so this is first called from one. */
@@ -14,7 +16,7 @@ export function audio(): AudioContext | undefined {
       out = ctx.createGain();
       out.connect(ctx.destination);
     }
-    if (ctx.state === 'suspended') void ctx.resume();
+    if (ctx.state === 'suspended' && !document.hidden) void ctx.resume();
   } catch {
     return undefined;
   }
@@ -26,6 +28,27 @@ export function mute(quiet: boolean) {
   if (out && ctx) out.gain.setTargetAtTime(quiet ? 0 : 1, ctx.currentTime, 0.02);
   if (quiet) hush();
 }
+
+function scene(a: AudioContext): GainNode {
+  if (!moment) {
+    moment = a.createGain();
+    moment.connect(out!);
+  }
+  return moment;
+}
+
+/** Cuts every hum and string still sounding or waiting to sound. */
+export function silence() {
+  moment?.disconnect();
+  moment = undefined;
+}
+
+// Out of sight, everything stops where it is, and goes on from there.
+document.addEventListener('visibilitychange', () => {
+  if (!ctx) return;
+  if (document.hidden) void ctx.suspend();
+  else if (!muted) void ctx.resume();
+});
 
 export const pitch = (y: number) => 147 * 2 ** (Math.max(-1, Math.min(16, y)) / 8);
 
@@ -41,7 +64,7 @@ export function hum(heights: number[], seconds: number, level = 0.1) {
   high.frequency.setValueCurveAtTime(curve.map((f) => f * 2), t, secs);
   soft.gain.value = 0.25;
   high.connect(soft).connect(g);
-  low.connect(g).connect(out);
+  low.connect(g).connect(scene(a));
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(level, t + 0.06);
   g.gain.setValueAtTime(level, t + secs);
@@ -59,7 +82,7 @@ export function pluck(f: number, at = 0, level = 0.14, long = 1.4) {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(level * v, t + 0.006);
     g.gain.exponentialRampToValueAtTime(0.0001, t + long / r);
-    o.connect(g).connect(out);
+    o.connect(g).connect(scene(a));
     o.start(t);
     o.stop(t + long);
   }
@@ -80,6 +103,7 @@ export function air(kind: Air) {
   if (kind === 'crickets') {
     g.gain.value = 0.012;
     const chirp = () => {
+      if (a.state !== 'running') return;
       for (let i = 0; i < 4; i++) {
         const o = a.createOscillator(), e = a.createGain(), t = a.currentTime + i * 0.07;
         o.frequency.value = 4100;

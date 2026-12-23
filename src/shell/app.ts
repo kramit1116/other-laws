@@ -3,7 +3,7 @@
 import { load, save, type Book } from '../core/book.ts';
 import { tidy, type Blank } from '../core/generator.ts';
 import { HOME, SLOTS, type Slot } from '../core/laws.ts';
-import { PLACES, type Place } from '../core/places.ts';
+import { instruments, PLACES, type Place } from '../core/places.ts';
 import { leastThrown } from '../core/proof.ts';
 import proofs from '../core/proofs.json';
 import { begin, complete, describe, fill, prove, ready, throwButton, NEEDED, type Proving, type Session } from '../core/session.ts';
@@ -11,7 +11,7 @@ import { DT, EVERY, fly, type Point, type Shot, type Weight } from '../core/sim.
 import { say, type Key, type Lang } from '../strings.ts';
 import { ART, blankPlace, type Place as Art } from './art.ts';
 import { button, h } from './dom.ts';
-import { air, audio, found, hum, mute, pluck, type Air } from './sound.ts';
+import { air, audio, found, hum, mute, pluck, silence, type Air } from './sound.ts';
 import { seconds, View, type Scene, type Trail } from './view.ts';
 
 const query = new URLSearchParams(location.search);
@@ -73,14 +73,16 @@ export function start(root: HTMLElement) {
   let weight: Weight = 2;
   let flight: { path: Point[]; at: number; m: Weight } | null = null;
   let proof: (Proving & { drawn: number; at: number; done: 'right' | 'parted' | null; glow: number }) | null = null;
-  let note: { text: string; big?: string; more?: string } = { text: '' };
+  // What the world has just said, worked out afresh each time so that it follows the language.
+  let note: () => { text: string; big?: string; more?: string } = () => ({ text: '' });
+  const tell = (key: Key) => { note = () => ({ text: t(key) }); };
   let solved = false;
   let solvedAt = 0;
   const thread: Scene['thread'] = { from: null, to: null };
   let clock: Point | null = null;
   let tool: 'thread' | 'clock' | null = null;
   const hints: Partial<Record<Slot, number>> = {};
-  let hintText = '';
+  let hintKey: Key | null = null;
   let run = 0; // flights belonging to a place already left are dropped
   let busy = false;
 
@@ -97,7 +99,10 @@ export function start(root: HTMLElement) {
   let stacked = false;
   const fold = () => {
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    const now = innerWidth / rem < 51;
+    // A phone held sideways keeps the notebook beside the picture: there is no room below it.
+    const sideways = innerHeight <= 500 && innerWidth > innerHeight && innerWidth / rem >= 36;
+    const now = innerWidth / rem < 51 && !sideways;
+    main.classList.toggle('sideways', sideways);
     main.classList.toggle('stack', now);
     // A picture that fills the screen must not stay stuck to the top of it.
     main.classList.toggle('loose', now && viewBox.offsetHeight > innerHeight * 0.72);
@@ -134,10 +139,14 @@ export function start(root: HTMLElement) {
   function play(steps: number, rate: number, each: (i: number) => void): Promise<boolean> {
     const mine = run;
     return new Promise((done) => {
-      const t0 = performance.now();
+      let last = performance.now(), elapsed = 0;
       const go = (now: number) => {
         if (mine !== run) return done(false);
-        const i = Math.max(0, Math.min(steps, Math.round(((now - t0) / 1000 / DT) * rate * speed)));
+        // A long gap means the page was out of sight: the flight waited, like its sound.
+        const gap = Math.max(0, now - last);
+        elapsed += gap > 250 ? 16 : gap;
+        last = now;
+        const i = Math.min(steps, Math.round((elapsed / 1000 / DT) * rate * speed));
         each(i);
         draw();
         if (i < steps) requestAnimationFrame(go);
@@ -150,6 +159,7 @@ export function start(root: HTMLElement) {
 
   function enter(next: Stage) {
     run++;
+    silence();
     busy = false;
     stage = next;
     visit = begin(next.place);
@@ -157,7 +167,7 @@ export function start(root: HTMLElement) {
     flight = proof = null;
     thread.from = thread.to = clock = null;
     tool = null;
-    hintText = '';
+    hintKey = null;
     for (const k of Object.keys(hints)) delete hints[k as Slot];
     aim = { dx: 55, dy: 55 };
     weight = 2;
@@ -167,7 +177,8 @@ export function start(root: HTMLElement) {
       const law = book.pages[next.place.id]!.law;
       for (const slot of next.place.open) visit = fill(visit, slot, law[slot] as never);
     }
-    note = { text: t('pull') };
+    tell('pull');
+    keep({ word: next.place.id.startsWith('word:') && !solved ? next.place.id.slice(5) : undefined });
     view.setPlace(next.art);
     air(AIRS[next.place.id] ?? 'still');
     render();
@@ -194,7 +205,8 @@ export function start(root: HTMLElement) {
     flight = null;
     busy = false;
     const d = describe(path);
-    note = { text: visit.seen.length < NEEDED ? t('first') : complete(visit) ? t('ready') : t('fillAll'), more: `${t('landed', d)} ${t('crowd', { x: d.crowdX, y: d.crowdY })}` };
+    const key: Key = visit.seen.length < NEEDED ? 'first' : complete(visit) ? 'ready' : 'fillAll';
+    note = () => ({ text: t(key), more: `${t('landed', d)} ${t('crowd', { x: d.crowdX, y: d.crowdY })}` });
     render();
     draw();
   }
@@ -202,6 +214,7 @@ export function start(root: HTMLElement) {
   async function future() {
     if (busy || !ready(visit)) return;
     busy = true;
+    const mine = run;
     const p = prove(visit, stage.proofs);
     flight = null;
     clock = null;
@@ -209,7 +222,7 @@ export function start(root: HTMLElement) {
     thread.from = thread.to = null;
     weight = p.shot.m;
     proof = { ...p, drawn: 0, at: -1, done: null, glow: 0 };
-    note = { text: t('drawing') };
+    tell('drawing');
     render();
     page.scrollTop = 0;
     canvas.scrollIntoView({ block: 'nearest' });
@@ -217,7 +230,8 @@ export function start(root: HTMLElement) {
     hum(p.guess.map((q) => q[1]), seconds(p.guess) / 2 / speed);
     if (!(await play(p.guess.length - 1, 2, (i) => { proof!.drawn = i; }))) return;
     await wait(900);
-    note = { text: t('watching') };
+    if (mine !== run) return;
+    tell('watching');
     render();
     pluck(98);
     hum(p.guess.map((q) => q[1]), seconds(p.guess) / speed, 0.08);
@@ -230,33 +244,42 @@ export function start(root: HTMLElement) {
       if (first) solvedAt = performance.now();
       solved = true;
       found();
-      note = { big: t('worked'), text: t('same') };
+      note = () => ({ big: t('worked'), text: t('same') });
       render();
+      showVerdict();
       if (!(await play(150, 1, (i) => { proof!.glow = i / 150; }))) return;
       stir();
     } else {
       proof!.done = 'parted';
       const n = p.widest, a = p.guess[Math.min(n, p.guess.length - 1)]!, b = p.real[Math.min(n, p.real.length - 1)]!;
       const up = b[1] - a[1], side = b[0] - a[0];
-      const bits = [
-        Math.abs(up) >= 0.2 ? `${Math.abs(up).toFixed(1)} ${t(up > 0 ? 'higher' : 'lower')}` : '',
-        Math.abs(side) >= 0.2 ? `${Math.abs(side).toFixed(1)} ${t(side > 0 ? 'rightward' : 'leftward')}` : '',
-      ].filter(Boolean).join(t('and'));
-      const how = bits ? t('partedHow', { t: (n * DT).toFixed(1), bits }) : '';
-      const ask: Record<Slot, Key> = { weight: 'askWeight', place: 'askPlace', motion: 'askMotion', time: 'askTime' };
-      note = p.verdict === 'almost' ? { text: t('almost') } : p.verdict === 'agrees' ? { text: t('agrees') } : { text: `${t('parted')} ${p.slot ? t(ask[p.slot]) : ''}`, more: how };
+      const off = p.guess.some(([x, y]) => x < -0.5 || x > 25.4 || y > 13.5);
+      // In a place where the pull changes from side to side, ask about left and right.
+      const ask: Record<Slot, Key> = { weight: 'askWeight', place: stage.place.law.place === 'far' ? 'askPlaceSide' : 'askPlace', motion: 'askMotion', time: 'askTime' };
+      note = () => {
+        const bits = [
+          Math.abs(up) >= 0.2 ? `${Math.abs(up).toFixed(1)} ${t(up > 0 ? 'higher' : 'lower')}` : '',
+          Math.abs(side) >= 0.2 ? `${Math.abs(side).toFixed(1)} ${t(side > 0 ? 'rightward' : 'leftward')}` : '',
+        ].filter(Boolean).join(t('and'));
+        const how = bits ? t('partedHow', { t: (n * DT).toFixed(1), bits }) : '';
+        return p.verdict === 'almost' ? { text: t('almost') } : p.verdict === 'agrees' ? { text: t('agrees') } : { text: `${t(off ? 'partedOff' : 'parted')} ${p.slot ? t(ask[p.slot]) : ''}`, more: how };
+      };
       pluck(110, 0, 0.08);
     }
     busy = false;
     render();
+    showVerdict();
     draw();
   }
+
+  /** In one column the answer may be below the fold: bring it up. */
+  const showVerdict = () => { if (stacked) noteBox.scrollIntoView({ block: 'nearest' }); };
 
   /** Back to aiming, after a proof has been looked at. */
   function clear() {
     if (busy || !proof) return;
     proof = null;
-    note = { text: t('ready') };
+    tell('ready');
     render();
     draw();
   }
@@ -265,7 +288,8 @@ export function start(root: HTMLElement) {
     const slot = stage.place.open.find((s) => visit.filled[s] !== stage.place.law[s]) ?? stage.place.open[0]!;
     const n = Math.min(3, (hints[slot] ?? 0) + 1);
     hints[slot] = n;
-    hintText = t(`hint${slot[0]!.toUpperCase()}${slot.slice(1)}${n}` as Key);
+    const side = slot === 'place' && stage.place.law.place === 'far' && n > 1 ? 'Side' : '';
+    hintKey = `hint${slot[0]!.toUpperCase()}${slot.slice(1)}${side}${n}` as Key;
     render();
   }
 
@@ -283,11 +307,13 @@ export function start(root: HTMLElement) {
     fold();
     if (stacked) viewBox.insertBefore(noteBox, controls);
     fold();
-    if (had) document.getElementById(had)?.focus({ preventScroll: true });
+    // A button that has turned into another one hands its focus on.
+    if (had) (document.getElementById(had) ?? (had === 'prove' ? document.getElementById('next') : had === 'next' ? canvas : null))?.focus({ preventScroll: true });
   }
 
-  function choice(group: string, value: string, label: string, checked: boolean, onpick: () => void, disabled = false) {
-    return h('label', { class: 'tile' }, h('input', { type: 'radio', name: group, value, id: `${group}-${value}`, checked, disabled, onchange: onpick }), h('span', {}, label));
+  // Nothing is ever `disabled`: that would throw keyboard focus away in the middle of a throw.
+  function choice(group: string, value: string, label: string, checked: boolean, onpick: () => void, off = false) {
+    return h('label', { class: 'tile' }, h('input', { type: 'radio', name: group, value, id: `${group}-${value}`, checked, 'aria-disabled': off ? 'true' : undefined, onchange: () => (busy ? render() : onpick()) }), h('span', {}, label));
   }
 
   function renderControls() {
@@ -297,7 +323,7 @@ export function start(root: HTMLElement) {
       h('fieldset', { class: 'balls' }, h('legend', { class: 'sr' }, t('ball')),
         ...([1, 2, 4] as Weight[]).map((m) => choice('ball', String(m), `${'•'.repeat(m)} ${t(names[m])}`, weight === m, () => { weight = m; clear(); draw(); }, busy))),
       h('div', { class: 'row' },
-        button(t('go'), () => { clear(); void release(); }, { id: 'go', disabled: busy }),
+        button(t('go'), () => { clear(); void release(); }, { id: 'go', 'aria-disabled': busy ? 'true' : 'false' }),
         solvedNow
           ? button(t('next'), () => next(), { id: 'next', class: 'main' })
           : button(t('prove'), () => { proof = null; void future(); }, { id: 'prove', class: 'main', 'aria-disabled': busy || !ready(visit) ? 'true' : 'false' })),
@@ -305,7 +331,7 @@ export function start(root: HTMLElement) {
     const go = controls.querySelector('#prove');
     go?.addEventListener('click', () => {
       if (ready(visit) || busy) return;
-      note = { text: visit.seen.length < NEEDED ? t('needThrows') : t('fillAll') };
+      tell(visit.seen.length < NEEDED ? 'needThrows' : 'fillAll');
       render();
     });
   }
@@ -319,7 +345,7 @@ export function start(root: HTMLElement) {
         ...SLOTS[slot].map((tile) => choice(slot, tile, t(`${slot}_${tile}` as Key), visit.filled[slot] === tile, () => {
           visit = fill(visit, slot, tile as never);
           clear();
-          if (complete(visit) && visit.seen.length >= NEEDED) note = { text: t('ready') };
+          if (complete(visit) && visit.seen.length >= NEEDED) tell('ready');
           pluck(330, 0, 0.05, 0.2);
           render();
         }, busy))));
@@ -346,8 +372,7 @@ export function start(root: HTMLElement) {
         draw();
       },
     });
-    const at = stage.place.id;
-    const has = { thread: at !== 'terraces' && at !== 'courtyard' && at !== 'chimneys', clock: PLACES.findIndex((p) => p.id === at) >= 6 || !PLACES.some((p) => p.id === at) };
+    const has = instruments(stage.place.id);
     if (!has.thread && !has.clock) return false;
     return h('div', { class: 'tools' },
       h('div', { class: 'row' }, has.thread && toggle('thread'), has.clock && toggle('clock')),
@@ -357,23 +382,27 @@ export function start(root: HTMLElement) {
   }
 
   function renderPage() {
-    noteBox.replaceChildren(...[note.big && h('b', {}, note.big), h('p', {}, note.text), note.more && h('p', { class: 'more' }, note.more)].filter((n): n is HTMLParagraphElement => !!n));
-    const isLast = stage.place.id === 'rooftop';
-    const done = proof?.done === 'right';
+    const said = note();
+    // The last words of the game take the verdict's own place, where they cannot be missed.
+    const ending = stage.place.id === 'rooftop' && proof?.done === 'right';
+    noteBox.classList.toggle('ending', ending);
+    const lines: (HTMLElement | false | '' | undefined)[] = ending
+      ? [h('b', {}, t('yours')), h('p', {}, said.big ?? ''), h('p', {}, t('air')), h('p', {}, t('about'))]
+      : [!!said.big && h('b', {}, said.big), h('p', {}, said.text), !!said.more && h('p', { class: 'more' }, said.more)];
+    noteBox.replaceChildren(...lines.filter((n): n is HTMLElement => !!n));
     page.replaceChildren(
       h('header', {},
         h('div', { class: 'row top' },
           button(t('places'), openPlaces, { id: 'open-places' }),
           button(t(book.quiet ? 'soundOff' : 'soundOn'), () => { keep({ quiet: !book.quiet }); mute(book.quiet); if (!book.quiet) air(AIRS[stage.place.id] ?? 'still'); render(); }, { id: 'sound', 'aria-pressed': book.quiet ? 'true' : 'false' }),
-          button(t('otherLang'), () => { lang = lang === 'en' ? 'hi' : 'en'; keep({ lang }); note = { text: t(visit.seen.length ? 'first' : 'pull') }; hintText = ''; render(); }, { id: 'lang' })),
+          button(t('otherLang'), () => { lang = lang === 'en' ? 'hi' : 'en'; keep({ lang }); render(); }, { id: 'lang' })),
         h('h1', {}, stage.name(lang))),
       // What the world answered comes first: below a long sentence it would be off the screen.
       noteBox,
       h('h2', {}, t('notebook')),
       sentenceView(),
-      done && isLast ? h('div', { class: 'yours' }, h('p', {}, t('yours')), h('p', {}, t('air')), h('p', {}, t('about'))) : '',
       toolView() || '',
-      h('div', { class: 'hint' }, button(`✎ ${t('hint')}`, ask, { id: 'hint' }), hintText ? h('p', { role: 'status' }, hintText) : false),
+      h('div', { class: 'hint' }, button(`✎ ${t('hint')}`, ask, { id: 'hint' }), hintKey ? h('p', { role: 'status' }, t(hintKey)) : false),
     );
   }
 
@@ -387,7 +416,8 @@ export function start(root: HTMLElement) {
   }
 
   const lawText = (law: Book['pages'][string]['law'], open: Slot[]) =>
-    open.map((s) => `${t(`q${s[0]!.toUpperCase()}${s.slice(1)}` as Key)} ${t(`${s}_${law[s]}` as Key)}`).join(lang === 'hi' ? '। ' : '. ') + (lang === 'hi' ? '।' : '.');
+    // "The ground pulls …, and its pull is …" is one sentence; the rest stand alone.
+    open.map((s, i) => `${i === 0 ? '' : s === 'place' && open[i - 1] === 'weight' ? ', ' : lang === 'hi' ? '। ' : '. '}${t(`q${s[0]!.toUpperCase()}${s.slice(1)}` as Key)} ${t(`${s}_${law[s]}` as Key)}`).join('') + (lang === 'hi' ? '।' : '.');
 
   function thumb(p: Place) {
     const c = h('canvas', { width: 240, height: 135, 'aria-hidden': 'true' });
@@ -419,21 +449,29 @@ export function start(root: HTMLElement) {
 
   function blankForm() {
     const status = h('p', { role: 'status' });
-    const word = h('input', { id: 'word', value: newWord(lang), maxlength: 24, autocomplete: 'off' });
-    const go = async () => {
-      const w = tidy(word.value);
-      if (!w) return;
-      status.textContent = t('making');
-      const made = await makeBlank(w);
-      if (!dialog.open) return; // they changed their mind
-      dialog.close();
-      enter(blankStage(made));
-    };
+    const word = h('input', { id: 'word', value: book.word ?? newWord(lang), maxlength: 24, autocomplete: 'off' });
+    const go = () => openWord(word.value, status);
     return h('div', { class: 'blank' },
       h('h2', {}, t('blank')), h('p', {}, t('blankHelp')),
       h('label', {}, t('blankWord'), word),
       h('div', { class: 'row' }, button(t('blankNew'), () => { word.value = newWord(lang); }, { id: 'new-word' }), button(t('blankGo'), () => void go(), { id: 'blank-go', class: 'main' })),
       status);
+  }
+
+  async function openWord(typed: string, status: HTMLElement) {
+    const w = tidy(typed);
+    if (!w) { status.textContent = t('blankNeeds'); return; }
+    status.textContent = t('making');
+    let made: Blank;
+    try {
+      made = await makeBlank(w);
+    } catch {
+      status.textContent = t('blankFailed');
+      return;
+    }
+    if (!dialog.open) return; // they changed their mind
+    dialog.close();
+    enter(blankStage(made));
   }
 
   function openPlaces() {
@@ -450,7 +488,11 @@ export function start(root: HTMLElement) {
           h('div', {}, h('h3', {}, say(`p_${p.id}` as Key, lang)), h('p', {}, lawText(book.pages[p.id]!.law, p.open)),
             h('label', {}, t('giveTitle'), h('input', { id: `title-${p.id}`, maxlength: 60, value: book.pages[p.id]!.title, oninput: (e) => keep({ pages: { ...book.pages, [p.id]: { ...book.pages[p.id]!, title: (e.target as HTMLInputElement).value } } }) })),
             h('details', {}, h('summary', {}, t('physicist')), h('p', { class: 'math' }, formula(p.law)))))),
-          ...blanks.map((id) => h('article', {}, h('div', {}, h('h3', {}, t('blankName', { w: id.slice(5) })), h('p', {}, lawText(book.pages[id]!.law, Object.keys(SLOTS) as Slot[]))))))
+          ...blanks.map((id) => {
+            const status = h('p', { role: 'status' });
+            return h('article', {}, h('div', {}, h('h3', {}, t('blankName', { w: id.slice(5) })), h('p', {}, lawText(book.pages[id]!.law, Object.keys(SLOTS) as Slot[])),
+              button(t('blankOpen'), () => void openWord(id.slice(5), status), { id: `open-${id}` }), status));
+          }))
         : h('p', {}, t('bookEmpty')),
       solvedPlaces.length || blanks.length ? button(t('copy'), copyNotebook, { id: 'copy' }) : '',
     );
@@ -529,10 +571,19 @@ export function start(root: HTMLElement) {
 
   void document.fonts.load('20px Kalam', 'क a').finally(() => {
     const first = PLACES.find((p) => !(p.id in book.pages)) ?? PLACES[0]!;
+    const left = book.word;
     view.resize();
     enter(stageOf(first));
     view.resize();
     draw();
+    // The Windows window asks, when it is being checked, whether anything was drawn.
+    const host = (window as { ipc?: { postMessage: (m: string) => void } }).ipc;
+    if (host && view.painted()) host.postMessage('drawn');
+    // A blank page left unfinished is still there.
+    if (left) {
+      keep({ word: left });
+      void makeBlank(left).then((made) => { if (!trails.length && !busy) enter(blankStage(made)); }, () => {});
+    }
   });
 }
 

@@ -14,10 +14,11 @@ export async function openSite(): Promise<Site> {
   return { url: server.url as string, browser, close: async () => { await browser.close(); await server.close(); } };
 }
 
-export async function visit(site: Site, o: { query?: string; width?: number; height?: number; zoom?: number; book?: Partial<Book> } = {}): Promise<Visit> {
+export async function visit(site: Site, o: { query?: string; width?: number; height?: number; zoom?: number; book?: Partial<Book>; init?: string } = {}): Promise<Visit> {
   const context = await site.browser.newContext({ viewport: { width: o.width ?? 1280, height: o.height ?? 800 } });
   const book = JSON.stringify({ ...fresh(), lang: 'en', quiet: true, ...o.book });
   await context.addInitScript(`if (!sessionStorage.seeded) { localStorage.setItem('other-laws', ${JSON.stringify(book)}); sessionStorage.seeded = 1; }`);
+  if (o.init) await context.addInitScript(o.init);
   const page = (await context.newPage()) as Visit;
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.stack ?? e.message));
@@ -28,7 +29,7 @@ export async function visit(site: Site, o: { query?: string; width?: number; hei
   return page;
 }
 
-export const idle = (page: Page) => page.waitForFunction(() => document.querySelector('#go') && !(document.querySelector('#go') as HTMLButtonElement).disabled);
+export const idle = (page: Page) => page.waitForFunction(() => document.querySelector('#go') && document.querySelector('#go')!.getAttribute('aria-disabled') !== 'true');
 
 const AIMS: [1 | 2 | 4, number, number][] = [[1, 0, 0], [4, 8, -6], [2, -10, 8], [1, 6, 6], [4, -6, 10], [2, 12, 0]];
 

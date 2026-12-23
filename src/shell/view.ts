@@ -66,6 +66,20 @@ export class View {
     b.setTransform(this.s, 0, 0, this.s, this.ox, this.oy);
     this.place.draw(b);
     b.setTransform(1, 0, 0, 1, 0, 0);
+    // A picture wider than the page: its ground, water and hills carry on, mirrored, to the edges.
+    // The sky is left alone, or there would be two moons.
+    const side = Math.ceil(this.ox);
+    const low = Math.max(0, Math.floor(this.oy + 500 * this.s));
+    if (side > 0) {
+      for (const edge of [side, w - side]) {
+        b.save();
+        b.translate(2 * edge, 0);
+        b.scale(-1, 1);
+        const from = edge === side ? side : w - 2 * side;
+        b.drawImage(this.back, from, low, side, h - low, from, low, side, h - low);
+        b.restore();
+      }
+    }
     b.fillStyle = 'rgba(16,22,24,.3)'; // keeps the trails brighter than the place
     b.fillRect(0, 0, w, this.oy + 1000 * this.s);
     b.setTransform(this.s, 0, 0, this.s, this.ox, this.oy);
@@ -97,6 +111,14 @@ export class View {
       if (i % every === 0) b.fillText(String(i), 34, Y(i) + px * 0.3);
     }
     b.globalAlpha = 1;
+  }
+
+  /** Whether the picture is more than one flat colour. */
+  painted(): boolean {
+    const { width: w, height: h } = this.canvas;
+    const seen = new Set<string>();
+    for (let i = 1; i < 40; i++) seen.add(this.c.getImageData((i * w) / 40, (i % 2 ? 0.9 : 0.6) * h, 1, 1).data.join());
+    return seen.size > 3;
   }
 
   /** A pointer position in the page's own units. */

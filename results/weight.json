@@ -1,17 +1,17 @@
 {
   "budgetBytes": 500000,
-  "bytes": 240694,
-  "gzipBytes": 200301,
+  "bytes": 244132,
+  "gzipBytes": 201401,
   "files": [
     {
       "file": "assets/index.css",
-      "bytes": 5798,
-      "gzip": 1937
+      "bytes": 6325,
+      "gzip": 2035
     },
     {
       "file": "assets/index.js",
-      "bytes": 53200,
-      "gzip": 21266
+      "bytes": 56111,
+      "gzip": 22267
     },
     {
       "file": "assets/kalam-devanagari-400-normal.woff2",
@@ -61,7 +61,7 @@
     {
       "file": "sw.js",
       "bytes": 1259,
-      "gzip": 657
+      "gzip": 658
     }
   ]
 }

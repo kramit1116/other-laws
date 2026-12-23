@@ -33,3 +33,9 @@ export const PLACES: Place[] = [
   place('greenhouse', { motion: 'curls', place: 'thin' }, 4, 0.7, 4),
   place('rooftop', {}, 4.9, 0, 4),
 ];
+
+/** The instruments a place offers. A blank page has both. */
+export function instruments(id: string): { thread: boolean; clock: boolean } {
+  const i = PLACES.findIndex((p) => p.id === id);
+  return { thread: i < 0 || i >= 2, clock: i < 0 || i >= 6 };
+}

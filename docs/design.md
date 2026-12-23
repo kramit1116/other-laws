@@ -78,8 +78,8 @@ the launch speed to the side is divided by weight.
 |---|---|---|---|---|
 | 1 | Terraced fields, an evening sun | heavy faster | 1 | the loop itself |
 | 2 | A courtyard with washing lines | light faster | 1 | do not trust yourself: it is the other way |
-| 3 | Tall chimneys at night | weaker higher up | 2 | read crowded dots |
-| 4 | A honey-yellow pond bottom | slows down | 2 | the thread |
+| 3 | Tall chimneys at night | weaker higher up | 2 | read crowded dots; the thread |
+| 4 | A honey-yellow pond bottom | slows down | 2 | |
 | 5 | Reeds and still water | keeps turning | 3 | the first loop |
 | 6 | A slope of wind-bent pines | stronger to the right | 3 | throw it both ways |
 | 7 | A stairwell seen from the side | stronger higher up | 3 | the slow clock |
@@ -151,7 +151,7 @@ button plucks higher. The mute button is always in the same corner, and nothing 
 | Risk | What we do |
 |---|---|
 | People click through tiles without looking | one new throw for each try, up to 144 laws later on; watch for it with people |
-| Place 1 is too quiet and they do not know what to do | the twig sways once and a ghost hand pulls back, only if nothing is touched for 6 seconds |
+| Place 1 is too quiet and they do not know what to do | the twig sways once and a ghost hand pulls back, only if nothing is touched for 6 seconds (not built yet) |
 | Someone feels stupid | wrong is never written; the world "went its own way" |
 | It teaches wrong physics | place 12 and the ending; About says which places have cousins in reality (turning: a charge near a magnet; slowing: things in honey). Source each one |
 | The generator makes dull places | bot rejects a place if its proof is short or its law is close to home |

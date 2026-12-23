@@ -13,10 +13,10 @@ describe('the whole game', () => {
     for (const place of PLACES) {
       expect(await page.locator('h1').innerText()).not.toBe('');
       await solve(page, place);
-      expect(await page.locator('.note b').innerText()).toBe('You worked out a law of nature.');
+      expect(await page.locator('.note b').innerText()).toBe(place.id === 'rooftop' ? 'This one is yours. You found it yourself.' : 'You worked out a law of nature.');
       if (place.id !== 'rooftop') { await page.click('#next'); await idle(page); }
     }
-    expect(await page.locator('.yours').innerText()).toContain('This one is yours. You found it yourself.');
+    expect(await page.locator('.note.ending').innerText()).toContain('Real air slows light things.');
     await page.click('#open-places');
     expect(await page.locator('.book article').count()).toBe(12);
     await page.fill('#title-reeds', 'the loop');
