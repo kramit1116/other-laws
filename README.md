@@ -64,7 +64,7 @@ and run [axe](https://github.com/dequelabs/axe-core) on the screens.
 | Wrong laws that looked right after 3 or 5 random throws | under 0.1% | `results/careless.json` |
 | Blank pages solvable | 1000 of 1000 | `results/generator.json` |
 | First load | 251 KB (budget 500) | `results/weight.json` |
-| Frames a second, proof running, CPU slowed 4× | 54 or more | `results/speed.json` |
+| Frames a second, proof running, CPU slowed 4× | about 50 in the middle of 7 runs; single runs from 42 to 60 | `results/speed.json` |
 | One fit, CPU slowed 4× | about 35 ms typically, 100 ms at worst over several runs | `results/speed.json` |
 
 The speeds are from a headless browser on the build machine, not from a phone.

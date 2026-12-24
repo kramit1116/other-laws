@@ -9,7 +9,15 @@ import { serve } from './serve.mjs';
 const site = await serve();
 const browser = await chromium.launch();
 const results = {};
+// Each figure is taken several times over: one run can be a third off.
+const RUNS = 7;
+const spread = (all) => {
+  const sorted = [...all].sort((x, y) => x - y);
+  return { median: sorted[sorted.length >> 1], lowest: sorted[0], highest: sorted[sorted.length - 1] };
+};
 for (const slow of [1, 4]) {
+  const runs = [];
+  for (let run = 0; run < RUNS; run++) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await page.addInitScript(`localStorage.setItem('other-laws', JSON.stringify({ lang: 'en', quiet: true, pages: {} }))`);
   const cdp = await page.context().newCDPSession(page);
@@ -31,8 +39,10 @@ for (const slow of [1, 4]) {
     const tick = () => { n++; if (performance.now() - t0 < 2500) requestAnimationFrame(tick); else done((n * 1000) / (performance.now() - t0)); };
     requestAnimationFrame(tick);
   }));
-  results[`cpuSlowed${slow}x`] = { framesPerSecondWithProofRunning: Math.round(fps), msFromTapToFuture: Math.round(answer) };
+  runs.push({ fps: Math.round(fps), ms: Math.round(answer) });
   await page.close();
+  }
+  results[`cpuSlowed${slow}x`] = { framesPerSecondWithProofRunning: spread(runs.map((r) => r.fps)), msFromTapToFuture: spread(runs.map((r) => r.ms)) };
 }
 // One fit alone, on the slowest law shape, from twelve trails (as many as the notebook keeps).
 const dev = await createServer({ server: { port: 0 }, logLevel: 'silent' });
