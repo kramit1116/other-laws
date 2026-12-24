@@ -103,7 +103,8 @@ export class View {
     const px = Math.min(56, Math.max(24, (13 * (this.canvas.width / Math.max(1, this.canvas.clientWidth))) / this.s));
     const every = px > 36 ? 10 : 5;
     b.strokeStyle = b.fillStyle = CHALK;
-    b.lineWidth = 2;
+    // Never thinner than a pixel of the screen, or a small phone shows only a ghost of it.
+    b.lineWidth = Math.max(2, this.canvas.width / Math.max(1, this.canvas.clientWidth) / this.s);
     b.font = `${px}px Kalam, cursive`;
     b.globalAlpha = 0.85;
     b.textAlign = 'center';
@@ -209,6 +210,8 @@ export class View {
     c.setTransform(this.s, 0, 0, this.s, this.ox, this.oy);
     if (scene.alive !== null) this.place.alive(c, scene.alive);
     this.veil(!!(scene.flying || scene.proof || scene.finale));
+    // The ruler was drawn to scale already: lay it down as it is.
+    c.setTransform(1, 0, 0, 1, 0, 0);
     c.drawImage(this.marks, 0, 0);
     c.setTransform(this.s, 0, 0, this.s, this.ox, this.oy);
     if (scene.finale) return this.finale(scene.finale);
