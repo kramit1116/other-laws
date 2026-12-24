@@ -11,6 +11,10 @@ lines are one, you have worked out a law of nature.
 
 **Not tested with real people yet.** Nobody knows whether it is fun.
 
+## Play it
+
+<https://other-laws.vercel.app>
+
 ## Run it
 
 ```sh
@@ -19,7 +23,8 @@ npm start
 ```
 
 Then open http://localhost:4173. Node 22 or newer. After one visit it works with no network, and a phone's "Add to Home
-Screen" installs it. It is not published anywhere yet; `npm run build` makes `dist/`, which any static host can serve.
+Screen" installs it. `npm run build` makes `dist/`,
+which any static host can serve.
 
 **Windows:** CI builds `other-laws.exe`, the same game in a window (it needs WebView2, which Windows 10 and 11 have). To
 build it yourself on Windows with Rust: `npm run build`, then `cargo build --release` in `src-windows/`.
