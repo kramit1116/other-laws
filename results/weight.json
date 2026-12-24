@@ -1,17 +1,17 @@
 {
   "budgetBytes": 500000,
-  "bytes": 251559,
-  "gzipBytes": 203814,
+  "bytes": 251658,
+  "gzipBytes": 203825,
   "files": [
+    {
+      "file": "assets/index.js",
+      "bytes": 63292,
+      "gzip": 24612
+    },
     {
       "file": "assets/index.css",
       "bytes": 6670,
       "gzip": 2112
-    },
-    {
-      "file": "assets/index.js",
-      "bytes": 63193,
-      "gzip": 24599
     },
     {
       "file": "assets/kalam-devanagari-400-normal.woff2",
@@ -51,7 +51,7 @@
     {
       "file": "index.html",
       "bytes": 813,
-      "gzip": 503
+      "gzip": 502
     },
     {
       "file": "manifest.webmanifest",
@@ -61,7 +61,7 @@
     {
       "file": "sw.js",
       "bytes": 1259,
-      "gzip": 660
+      "gzip": 659
     }
   ]
 }

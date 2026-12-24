@@ -4,12 +4,12 @@
     "msFromTapToFuture": 11
   },
   "cpuSlowed4x": {
-    "framesPerSecondWithProofRunning": 54,
-    "msFromTapToFuture": 47
+    "framesPerSecondWithProofRunning": 48,
+    "msFromTapToFuture": 50
   },
   "oneFitOnCpuSlowed4x": {
-    "medianMs": 23,
-    "worstMs": 51,
+    "medianMs": 30,
+    "worstMs": 78,
     "laws": 24,
     "trails": 12
   },
