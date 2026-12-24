@@ -27,6 +27,7 @@ build it yourself on Windows with Rust: `npm run build`, then `cargo build --rel
 ## What is in it
 
 - Twelve places drawn in coloured pencil, each changing one thing (the last one is ours), in an order where each adds a skill.
+- The same throw again with another button in one tap, a wrong law laid over your own trails, and an ending of its own.
 - Four gaps in the sentence, 144 possible laws. The notebook works out how strong from your own trails, and gives every
   law, right or wrong, its best chance. A wrong one fails only on something new.
 - A thread to measure with, a slow clock, and a pencil that answers only with questions.
@@ -62,8 +63,8 @@ and run [axe](https://github.com/dequelabs/axe-core) on the screens.
 | Places and laws solved from four throws, with a clear proof | 12 of 12, 144 of 144 | `results/laws.json` |
 | Wrong laws that looked right after 3 or 5 random throws | under 0.1% | `results/careless.json` |
 | Blank pages solvable | 1000 of 1000 | `results/generator.json` |
-| First load | 241 KB (budget 500) | `results/weight.json` |
-| Frames a second, proof running, CPU slowed 4× | 55 or more | `results/speed.json` |
+| First load | 251 KB (budget 500) | `results/weight.json` |
+| Frames a second, proof running, CPU slowed 4× | 54 or more | `results/speed.json` |
 | One fit, CPU slowed 4× | about 35 ms typically, 100 ms at worst over several runs | `results/speed.json` |
 
 The speeds are from a headless browser on the build machine, not from a phone.

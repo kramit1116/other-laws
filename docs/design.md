@@ -40,6 +40,13 @@ The player chooses the *form* of the law. The notebook works out *how strong* fr
 wrong, its best chance. So a wrong law can look fine on trails already seen and still fail on a new one. That is the real
 lesson of science, and nobody has to say it.
 
+## Added after the first review
+
+Each trail ends in its own button, holes and all. A throw can be made again with another button in one tap, and a flight finished with a tap. A law
+that missed can be laid over the trails. A gap already answered folds to a line where there are three or more. Each place
+says one thing of its own when solved. Before the last words the city's lights come on and every law found crosses the sky.
+A tablet held upright is one column.
+
 ## What the prototype showed
 
 A prototype (in the history at `7d624fc`) had three places, the notebook, the sound and the solver. It was played by a script and looked at in pictures; **no person has tried it.**
@@ -151,7 +158,7 @@ button plucks higher. The mute button is always in the same corner, and nothing 
 | Risk | What we do |
 |---|---|
 | People click through tiles without looking | one new throw for each try, up to 144 laws later on; watch for it with people |
-| Place 1 is too quiet and they do not know what to do | the twig sways once and a ghost hand pulls back, only if nothing is touched for 6 seconds (not built yet) |
+| Place 1 is too quiet and they do not know what to do | the twig sways once and a ghost hand pulls back, only if nothing is touched for 6 seconds |
 | Someone feels stupid | wrong is never written; the world "went its own way" |
 | It teaches wrong physics | place 12 and the ending; About says which places have cousins in reality (turning: a charge near a magnet; slowing: things in honey). Source each one |
 | The generator makes dull places | bot rejects a place if its proof is short or its law is close to home |

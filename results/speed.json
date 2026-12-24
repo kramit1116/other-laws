@@ -1,15 +1,15 @@
 {
   "cpuSlowed1x": {
     "framesPerSecondWithProofRunning": 60,
-    "msFromTapToFuture": 9
+    "msFromTapToFuture": 11
   },
   "cpuSlowed4x": {
-    "framesPerSecondWithProofRunning": 60,
-    "msFromTapToFuture": 48
+    "framesPerSecondWithProofRunning": 54,
+    "msFromTapToFuture": 47
   },
   "oneFitOnCpuSlowed4x": {
-    "medianMs": 42,
-    "worstMs": 105,
+    "medianMs": 23,
+    "worstMs": 51,
     "laws": 24,
     "trails": 12
   },

@@ -185,19 +185,19 @@
   },
   {
    "name": "greenhouse",
-   "g": 4,
-   "k": 0.7,
+   "g": 3.4,
+   "k": 0.9,
    "found": true,
-   "error": 0.047,
+   "error": 0.039,
    "next": "same+thin+curls+waves",
-   "nextError": 0.207,
+   "nextError": 0.108,
    "proof": {
-    "dx": 30,
-    "dy": 30,
+    "dx": 40,
+    "dy": 20,
     "m": 4
    },
-   "rightAtProof": 0.027,
-   "nearestWrongAtProof": 2.467
+   "rightAtProof": 0.024,
+   "nearestWrongAtProof": 1.212
   },
   {
    "name": "rooftop",
