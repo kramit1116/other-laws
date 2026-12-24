@@ -7,6 +7,6 @@
 - CI: run 51468938833 is green, web and Windows (the smoke test and the data folder of finding 10).
 - Done: the review's Experience list, 1 to 11 (tests in `tests/browser/experience.test.ts`). The glass garden has new
   numbers (3.4 and 0.9) for a larger loop; still solved with a clear proof. Also fixed: the final's 17 (ruler) and 18 (picture), and 19 (the frame rate is now taken over 7 runs).
-  Next: push to `claude/ci` after 2026-12-25 00:00 UTC, see it green, then final.
+  CI run 51616832112 on `a35366c` is green (web and Windows). Next: final.
 - Known: never played by a person; sound never heard by ears; the Windows program has only been started by CI, never
   looked at; blank pages use 47 of the 144 laws (those with one or two changes).
