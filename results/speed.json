@@ -1,15 +1,31 @@
 {
   "cpuSlowed1x": {
-    "framesPerSecondWithProofRunning": 60,
-    "msFromTapToFuture": 11
+    "framesPerSecondWithProofRunning": {
+      "median": 60,
+      "lowest": 60,
+      "highest": 60
+    },
+    "msFromTapToFuture": {
+      "median": 11,
+      "lowest": 10,
+      "highest": 17
+    }
   },
   "cpuSlowed4x": {
-    "framesPerSecondWithProofRunning": 48,
-    "msFromTapToFuture": 50
+    "framesPerSecondWithProofRunning": {
+      "median": 51,
+      "lowest": 48,
+      "highest": 55
+    },
+    "msFromTapToFuture": {
+      "median": 61,
+      "lowest": 41,
+      "highest": 68
+    }
   },
   "oneFitOnCpuSlowed4x": {
     "medianMs": 30,
-    "worstMs": 78,
+    "worstMs": 77,
     "laws": 24,
     "trails": 12
   },
