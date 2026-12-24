@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { say, type Key } from '../../src/strings.ts';
 import { PLACES } from '../../src/core/places.ts';
 import { idle, openSite, solve, toss, visit, type Site } from './helpers.ts';
 
@@ -13,7 +14,9 @@ describe('the whole game', () => {
     for (const place of PLACES) {
       expect(await page.locator('h1').innerText()).not.toBe('');
       await solve(page, place);
-      expect(await page.locator('.note b').innerText()).toBe(place.id === 'rooftop' ? 'This one is yours. You found it yourself.' : 'You worked out a law of nature.');
+      // The first says what they have done; each after it says something of its own; the last, the ending.
+      const big = place.id === 'rooftop' ? 'This one is yours. You found it yourself.' : place.id === 'terraces' ? 'You worked out a law of nature.' : say(`law_${place.id}` as Key, 'en');
+      await expect.poll(() => page.locator('.note b').innerText(), { timeout: 30000 }).toBe(big);
       if (place.id !== 'rooftop') { await page.click('#next'); await idle(page); }
     }
     expect(await page.locator('.note.ending').innerText()).toContain('Real air slows light things.');

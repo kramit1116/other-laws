@@ -68,6 +68,13 @@ export function prove(s: Session, proofs: Record<Weight, Shot>): Proving {
   return { shot, guess, real, verdict, slot: SLOT_NAMES.find((k) => mine[k] !== truth[k]) ?? null, widest };
 }
 
+/** The player's law, given its best strength, drawn over the last `n` throws they have seen. */
+export function lay(s: Session, n: number): Point[][] {
+  const mine = sentence(s);
+  const f = fit(mine, s.seen);
+  return s.seen.slice(-n).map((x) => fly(mine, f.g, f.k, x.shot));
+}
+
 /** A throw in numbers, for those who cannot see it, and for the comparison in words. */
 export function describe(path: Point[]) {
   const end = path[path.length - 1]!;

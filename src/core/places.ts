@@ -30,7 +30,7 @@ export const PLACES: Place[] = [
   place('railway', { weight: 'sideways' }, 4.5, 0, 3),
   place('clocktower', { time: 'late' }, 5, 0, 4),
   place('harbour', { time: 'waves' }, 4, 0, 4),
-  place('greenhouse', { motion: 'curls', place: 'thin' }, 4, 0.7, 4),
+  place('greenhouse', { motion: 'curls', place: 'thin' }, 3.4, 0.9, 4),
   place('rooftop', {}, 4.9, 0, 4),
 ];
 

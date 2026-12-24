@@ -20,6 +20,12 @@ export interface Scene {
   clock: Point | null;
   /** Seconds since the place was solved, or null. */
   alive: number | null;
+  /** The player's law drawn over the throws they have already seen. */
+  laid: Point[][] | null;
+  /** From 0 to 1: a hand showing, once, how the twig is pulled. */
+  ghost: number | null;
+  /** The last page: seconds since it began, and every law they found, as a golden line. */
+  finale: { t: number; paths: Point[][] } | null;
 }
 
 export class View {
@@ -30,6 +36,10 @@ export class View {
   private ox = 0;
   private oy = 0;
   private c: CanvasRenderingContext2D;
+  private marks = document.createElement('canvas');
+  /** How far the place is dimmed, so that the lights in front of it can be followed. */
+  private dim = 0;
+  private dimAt = 0;
   private place!: Place;
   constructor(readonly canvas: HTMLCanvasElement) {
     this.c = canvas.getContext('2d')!;
@@ -80,10 +90,12 @@ export class View {
         b.restore();
       }
     }
-    b.fillStyle = 'rgba(16,22,24,.3)'; // keeps the trails brighter than the place
-    b.fillRect(0, 0, w, this.oy + 1000 * this.s);
-    b.setTransform(this.s, 0, 0, this.s, this.ox, this.oy);
-    this.ruler(b);
+    // The ruler is kept apart, so that dimming the place never dims it.
+    this.marks.width = w;
+    this.marks.height = h;
+    const r = this.marks.getContext('2d')!;
+    r.setTransform(this.s, 0, 0, this.s, this.ox, this.oy);
+    this.ruler(r);
   }
 
   /** The edge of the page is a ruler. Its lettering keeps a readable size on a small screen. */
@@ -196,8 +208,25 @@ export class View {
     c.drawImage(this.back, 0, 0);
     c.setTransform(this.s, 0, 0, this.s, this.ox, this.oy);
     if (scene.alive !== null) this.place.alive(c, scene.alive);
-    scene.trails.forEach((t, i) => this.dots(t.path, Infinity, t.m, scene.proof ? 0.18 : 0.35 + (0.6 * (i + 1)) / scene.trails.length));
+    this.veil(!!(scene.flying || scene.proof || scene.finale));
+    c.drawImage(this.marks, 0, 0);
+    c.setTransform(this.s, 0, 0, this.s, this.ox, this.oy);
+    if (scene.finale) return this.finale(scene.finale);
+    scene.trails.forEach((t, i) => {
+      const alpha = scene.proof ? 0.18 : 0.35 + (0.6 * (i + 1)) / scene.trails.length;
+      this.dots(t.path, Infinity, t.m, alpha);
+      this.landed(t, scene.proof ? 0.3 : Math.max(0.6, alpha));
+    });
+    scene.laid?.forEach((path) => this.line(path, Infinity, MINE, 4, [14, 10]));
+    // Before the hand comes, the twig sways, to be noticed.
+    const sway = scene.ghost !== null && scene.ghost < 0.3 ? Math.sin((scene.ghost / 0.3) * Math.PI * 4) * 0.12 : 0;
+    c.save();
+    c.translate(X(START[0]), Y(0));
+    c.rotate(sway);
+    c.translate(-X(START[0]), -Y(0));
     this.launcher(scene.held);
+    c.restore();
+    if (scene.ghost !== null) this.ghost(scene.ghost);
     if (scene.flying) {
       this.dots(scene.flying.path, scene.flying.at, scene.flying.m, 1);
       this.button(scene.flying.path[Math.min(scene.flying.at, scene.flying.path.length - 1)]!, scene.flying.m);
@@ -222,6 +251,95 @@ export class View {
       c.restore();
     }
     if (scene.clock) { c.save(); c.strokeStyle = CHALK; c.lineWidth = 4; c.beginPath(); c.arc(X(scene.clock[0]), Y(scene.clock[1]), 28, 0, 7); c.stroke(); c.restore(); this.button(scene.clock, 2, CHALK); }
+  }
+
+  /** Where each button came down lies the button itself: its holes say which one made the trail. */
+  private landed({ path, m }: Trail, alpha: number) {
+    let i = path.length - 1;
+    while (i > 0 && (path[i]![0] < 0.3 || path[i]![0] > 24.4 || path[i]![1] > 13)) i--;
+    if (i === 0) return;
+    this.c.save();
+    this.c.globalAlpha = alpha;
+    this.button(path[i]!, m, '#ffb08f');
+    this.c.restore();
+  }
+
+  get dimmed() { return this.dim; }
+  private veil(on: boolean) {
+    const now = performance.now(), want = on ? 0.34 : 0;
+    const step = Math.min(64, now - this.dimAt) / 1000;
+    this.dimAt = now;
+    this.dim = on ? Math.min(want, this.dim + step) : Math.max(want, this.dim - step);
+    if (!this.dim) return;
+    this.c.save();
+    this.c.setTransform(1, 0, 0, 1, 0, 0);
+    this.c.fillStyle = `rgba(16,22,24,${this.dim})`;
+    this.c.fillRect(0, 0, this.canvas.width, this.oy + 1000 * this.s);
+    this.c.restore();
+  }
+
+  /** Whether the dimming has reached where it is going. */
+  settled(on: boolean) { return this.dim === (on ? 0.34 : 0); }
+
+  /** A fingertip draws the button back, once, and lets it spring home. */
+  private ghost(p: number) {
+    const c = this.c, [sx, sy] = START;
+    const pull = p < 0.7 ? Math.sin((p / 0.7) * (Math.PI / 2)) : 1;
+    const x = X(sx) - 55 * reach * pull, y = Y(sy) + 45 * reach * pull;
+    c.save();
+    c.globalAlpha = Math.min(1, p * 6, (1 - p) * 6);
+    c.strokeStyle = CHALK;
+    c.lineWidth = 5 * this.big;
+    c.lineCap = 'round';
+    c.setLineDash([4, 14]);
+    c.beginPath();
+    c.moveTo(X(sx), Y(sy));
+    c.lineTo(x, y);
+    c.stroke();
+    c.setLineDash([]);
+    c.fillStyle = 'rgba(241,234,216,.35)';
+    c.beginPath();
+    c.arc(x, y, 30 * this.big, 0, 7);
+    c.fill();
+    c.stroke();
+    // The rest of the finger, going down and away.
+    c.beginPath();
+    c.moveTo(x - 30 * this.big, y + 8);
+    c.lineTo(x - 66 * this.big, y + 90 * this.big);
+    c.moveTo(x + 14 * this.big, y + 28 * this.big);
+    c.lineTo(x - 22 * this.big, y + 110 * this.big);
+    c.stroke();
+    c.restore();
+  }
+
+  /** The city's windows come on one by one, and every line they worked out passes once across the sky. */
+  private finale({ t, paths }: NonNullable<Scene['finale']>) {
+    const c = this.c;
+    c.save();
+    c.fillStyle = '#f7c25a';
+    // No canvas glow here: it is far too dear on a cheap phone. A faint larger square does it.
+    for (let i = 0; i < 90; i++) {
+      const on = Math.max(0, Math.min(1, t - (i % 30) * 0.12));
+      if (!on) continue;
+      const x = ((i * 397 + ((i * i * 131) % 251)) % 1900) + 10, y = 862 + ((i * i * 73 + i * 41) % 113), lit = on * (0.55 + ((i * 7) % 5) * 0.09);
+      c.globalAlpha = lit * 0.18;
+      c.fillRect(x - 6, y - 6, 21, 25);
+      c.globalAlpha = lit;
+      c.fillRect(x, y, 9, 13);
+    }
+    c.restore();
+    paths.forEach((path, i) => {
+      // Each starts a little after the last, draws itself, and stays faintly.
+      const p = (t - 1.5 - i * 0.55) / 1.6;
+      if (p <= 0) return;
+      const alpha = p < 1 ? 1 : Math.max(0.45, 1 - (p - 1) * 0.5), upto = Math.round(Math.min(1, p) * (path.length - 1));
+      c.save();
+      c.globalAlpha = alpha * 0.2;
+      this.line(path, upto, GOLD, 18);
+      c.globalAlpha = alpha;
+      this.line(path, upto, GOLD, 5);
+      c.restore();
+    });
   }
 
   /** The forked twig and its band. */

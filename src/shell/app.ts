@@ -6,7 +6,7 @@ import { HOME, SLOTS, type Slot } from '../core/laws.ts';
 import { instruments, PLACES, type Place } from '../core/places.ts';
 import { leastThrown } from '../core/proof.ts';
 import proofs from '../core/proofs.json';
-import { begin, complete, describe, fill, prove, ready, throwButton, NEEDED, type Proving, type Session } from '../core/session.ts';
+import { begin, complete, describe, fill, lay, prove, ready, throwButton, NEEDED, type Proving, type Session } from '../core/session.ts';
 import { DT, EVERY, fly, type Point, type Shot, type Weight } from '../core/sim.ts';
 import { say, type Key, type Lang } from '../strings.ts';
 import { ART, blankPlace, type Place as Art } from './art.ts';
@@ -74,7 +74,17 @@ export function start(root: HTMLElement) {
   let flight: { path: Point[]; at: number; m: Weight } | null = null;
   let proof: (Proving & { drawn: number; at: number; done: 'right' | 'parted' | null; glow: number }) | null = null;
   // What the world has just said, worked out afresh each time so that it follows the language.
-  let note: () => { text: string; big?: string; more?: string } = () => ({ text: '' });
+  let note: () => { text: string; big?: string; more?: string; twin?: Weight; lay?: boolean } = () => ({ text: '' });
+  /** The last throw, so that it can be made again with another button. */
+  let lastShot: Shot | null = null;
+  let laid: Point[][] | null = null;
+  let openGap: Slot | null = null;
+  let ghost: number | null = null;
+  let ghostTimer = 0;
+  let finale: Scene['finale'] = null;
+  /** The last words wait until the lights have had their turn. */
+  let holding = false;
+  let hurry = false;
   const tell = (key: Key) => { note = () => ({ text: t(key) }); };
   let solved = false;
   let solvedAt = 0;
@@ -101,7 +111,8 @@ export function start(root: HTMLElement) {
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     // A phone held sideways keeps the notebook beside the picture: there is no room below it.
     const sideways = innerHeight <= 500 && innerWidth > innerHeight && innerWidth / rem >= 36;
-    const now = innerWidth / rem < 51 && !sideways;
+    // A tablet held upright is one column too: two would leave the place a strip under an empty sky.
+    const now = (innerWidth / rem < 51 || innerHeight > innerWidth * 1.15) && !sideways;
     main.classList.toggle('sideways', sideways);
     main.classList.toggle('stack', now);
     // With very large text the words come first: the picture scrolls away with them. Decided by the
@@ -123,10 +134,13 @@ export function start(root: HTMLElement) {
     trails,
     held: flight || proof ? (proof && !proof.done ? { ...proof.shot, show: false } : null) ?? (flight ? null : { ...aim, m: weight, show: !proof }) : { ...aim, m: weight, show: true },
     flying: flight,
-    proof: proof ? { guess: proof.guess, real: proof.real, drawn: proof.drawn, at: proof.at, m: proof.shot.m, done: proof.done, widest: proof.widest, glow: proof.glow } : null,
+    proof: proof && !laid ? { guess: proof.guess, real: proof.real, drawn: proof.drawn, at: proof.at, m: proof.shot.m, done: proof.done, widest: proof.widest, glow: proof.glow } : null,
     thread,
     clock,
     alive: solved ? (calm.matches ? 0 : (performance.now() - solvedAt) / 1000) : null,
+    laid,
+    ghost,
+    finale,
   });
   const draw = () => view.draw(scene());
 
@@ -142,6 +156,42 @@ export function start(root: HTMLElement) {
     requestAnimationFrame(go);
   };
 
+  /** After a flight the place brightens again, gently. */
+  const brighten = () => {
+    const mine = run;
+    const go = () => {
+      if (mine !== run || busy) return;
+      draw();
+      if (!view.settled(!!(proof && !laid))) requestAnimationFrame(go);
+    };
+    requestAnimationFrame(go);
+  };
+
+  /** Once, if a newcomer has touched nothing for six seconds, a hand shows the pull. */
+  function awaitTouch() {
+    clearTimeout(ghostTimer);
+    ghost = null;
+    if (stage.place.id !== 'terraces' || solved) return;
+    const mine = run;
+    ghostTimer = window.setTimeout(() => {
+      const t0 = performance.now();
+      canvas.dataset.ghost = 'shown';
+      const go = (now: number) => {
+        if (mine !== run || ghostTimer === 0) return;
+        const p = (now - t0) / (2600 / speed);
+        ghost = p >= 1 ? null : calm.matches ? 0.5 : Math.max(0.001, p);
+        draw();
+        if (p < 1) requestAnimationFrame(go);
+      };
+      requestAnimationFrame(go);
+    }, 6000 / speed);
+  }
+  const touched = () => {
+    clearTimeout(ghostTimer);
+    ghostTimer = 0;
+    if (ghost !== null) { ghost = null; draw(); }
+  };
+
   /** Plays `steps` simulation steps in time; calls `each` with the step reached. False if the place was left. */
   function play(steps: number, rate: number, each: (i: number) => void): Promise<boolean> {
     const mine = run;
@@ -153,7 +203,7 @@ export function start(root: HTMLElement) {
         const gap = Math.max(0, now - last);
         elapsed += gap > 250 ? 16 : gap;
         last = now;
-        const i = Math.min(steps, Math.round((elapsed / 1000 / DT) * rate * speed));
+        const i = hurry ? steps : Math.min(steps, Math.round((elapsed / 1000 / DT) * rate * speed));
         each(i);
         draw();
         if (i < steps) requestAnimationFrame(go);
@@ -172,6 +222,9 @@ export function start(root: HTMLElement) {
     visit = begin(next.place);
     trails = [];
     flight = proof = null;
+    lastShot = laid = finale = openGap = null;
+    holding = false;
+    hurry = false;
     thread.from = thread.to = clock = null;
     tool = null;
     hintKey = null;
@@ -193,12 +246,15 @@ export function start(root: HTMLElement) {
     air(AIRS[next.place.id] ?? 'still');
     render();
     draw();
+    awaitTouch();
     if (solved) stir();
   }
 
   async function release() {
     if (busy) return;
     busy = true;
+    touched();
+    laid = null;
     const shot: Shot = { ...aim, m: weight };
     const thrown = throwButton(visit, shot);
     proof = null;
@@ -209,21 +265,35 @@ export function start(root: HTMLElement) {
     audio();
     pluck(98 * (shot.m === 4 ? 0.75 : shot.m === 1 ? 1.5 : 1));
     hum(path.map((p) => p[1]), seconds(path) / speed, 0.05);
+    hurry = false;
     if (!(await play(path.length - 1, 1, (i) => { flight!.at = i; }))) return;
+    if (hurry) silence();
+    hurry = false;
+    lastShot = shot;
     visit = thrown.session;
     trails = [...trails, { path, m: shot.m }].slice(-5);
     flight = null;
     busy = false;
     const d = describe(path);
     const key: Key = visit.seen.length < NEEDED ? 'first' : complete(visit) ? 'ready' : 'fillAll';
-    note = () => ({ text: t(key), more: `${t('landed', d)} ${t('crowd', { x: d.crowdX, y: d.crowdY })}` });
+    note = () => ({ text: t(key), more: `${t('landed', d)} ${t('crowd', { x: d.crowdX, y: d.crowdY })}`, twin: otherWeight(shot) });
     render();
     draw();
+    brighten();
+  }
+
+  /** The button not yet thrown this way: two throws alike but for one thing are what teaches. */
+  function otherWeight(shot: Shot): Weight {
+    const made = new Set(visit.seen.filter((x) => x.shot.dx === shot.dx && x.shot.dy === shot.dy).map((x) => x.shot.m));
+    return ([4, 1, 2] as Weight[]).find((m) => !made.has(m)) ?? (shot.m === 4 ? 1 : 4);
   }
 
   async function future() {
     if (busy || !ready(visit)) return;
     busy = true;
+    touched();
+    laid = null;
+    hurry = false;
     const mine = run;
     const p = prove(visit, stage.proofs);
     flight = null;
@@ -254,10 +324,18 @@ export function start(root: HTMLElement) {
       if (first) solvedAt = performance.now();
       solved = true;
       found();
-      note = () => ({ big: t('worked'), text: t('same') });
+      const id = stage.place.id;
+      holding = id === 'rooftop' && !calm.matches;
+      const own = id !== 'rooftop' && PLACES.some((p) => p.id === id) ? t(`law_${id}` as Key) : '';
+      // The first time they hear what they have done; after that, what this place in particular is.
+      note = () => (!own ? { big: t('worked'), text: t('same') } : id === 'terraces' ? { big: t('worked'), text: t(`law_${id}` as Key) } : { big: t(`law_${id}` as Key), text: t('same') });
       render();
       showVerdict();
       if (!(await play(150, 1, (i) => { proof!.glow = i / 150; }))) return;
+      if (holding) {
+        if (!(await lastPage())) return;
+        holding = false;
+      }
       stir();
     } else {
       proof!.done = 'parted';
@@ -274,6 +352,10 @@ export function start(root: HTMLElement) {
         const how = bits ? t('partedHow', { t: (n * DT).toFixed(1), bits }) : '';
         return p.verdict === 'almost' ? { text: t('almost') } : p.verdict === 'agrees' ? { text: t('agrees') } : { text: `${t(off ? 'partedOff' : 'parted')} ${p.slot ? t(ask[p.slot]) : ''}`, more: how };
       };
+      if (p.verdict === 'wrong') {
+        const said = note;
+        note = () => ({ ...said(), lay: true });
+      }
       pluck(110, 0, 0.08);
     }
     busy = false;
@@ -282,6 +364,23 @@ export function start(root: HTMLElement) {
     draw();
   }
 
+  /** Ten quiet seconds before the last words: the lights come on and their own lines cross the sky. A tap ends it. */
+  async function lastPage() {
+    const paths = PLACES.filter((p) => p.id in book.pages && p.id !== 'rooftop').map((p) => fly(p.law, p.g, p.k, stageOf(p).proofs[2]));
+    finale = { t: 0, paths };
+    hurry = false;
+    const steps = 1200;
+    paths.forEach((_, i) => pluck(147 * 2 ** ([0, 2, 4, 7, 9, 12][i % 6]! / 12), (1.5 + i * 0.55) / speed, 0.05, 1.8));
+    scrollToPicture();
+    if (!(await play(steps, 1, (i) => { finale = { t: i * DT, paths }; }))) return false;
+    finale = null;
+    hurry = false;
+    return true;
+  }
+  const scrollToPicture = () => canvas.scrollIntoView({ block: 'nearest' });
+
+  const showPicture = () => { if (stacked) canvas.scrollIntoView({ block: 'nearest' }); };
+
   /** In one column the answer may be below the fold: bring it up. */
   const showVerdict = () => { if (stacked) noteBox.scrollIntoView({ block: 'nearest' }); };
 
@@ -289,6 +388,7 @@ export function start(root: HTMLElement) {
   function clear() {
     if (busy || !proof) return;
     proof = null;
+    laid = null;
     tell('ready');
     render();
     draw();
@@ -351,9 +451,16 @@ export function start(root: HTMLElement) {
       const q = t(`q${slot[0]!.toUpperCase()}${slot.slice(1)}` as Key);
       // A gap that is not open reads as it does at home; the last gap is left out where it could not be doubted.
       if (!stage.place.open.includes(slot)) return slot === 'time' ? false : h('p', {}, `${q} `, h('b', {}, t(`${slot}_${HOME[slot]}` as Key)), '।.'[lang === 'hi' ? 0 : 1]!);
+      const picked = visit.filled[slot];
+      // With many gaps, an answered one takes a single line once they have moved on to another.
+      if (stage.place.open.length >= 3 && picked !== undefined && openGap !== null && openGap !== slot) {
+        return h('button', { type: 'button', id: `gap-${slot}`, class: 'folded', onclick: () => { openGap = slot; render(); document.getElementById(`${slot}-${picked}`)?.focus(); } },
+          h('span', {}, `${q} `, h('b', {}, t(`${slot}_${picked}` as Key))), h('small', {}, t('change')));
+      }
       return h('fieldset', { class: 'gap' }, h('legend', {}, q), h('div', { class: 'tiles' },
         ...SLOTS[slot].map((tile) => choice(slot, tile, t(`${slot}_${tile}` as Key), visit.filled[slot] === tile, () => {
           visit = fill(visit, slot, tile as never);
+          openGap = slot;
           clear();
           if (complete(visit) && visit.seen.length >= NEEDED) tell('ready');
           pluck(330, 0, 0.05, 0.2);
@@ -394,11 +501,13 @@ export function start(root: HTMLElement) {
   function renderPage() {
     const said = note();
     // The last words of the game take the verdict's own place, where they cannot be missed.
-    const ending = stage.place.id === 'rooftop' && proof?.done === 'right';
+    const ending = stage.place.id === 'rooftop' && proof?.done === 'right' && !holding;
     noteBox.classList.toggle('ending', ending);
     const lines: (HTMLElement | false | '' | undefined)[] = ending
       ? [h('b', {}, t('yours')), h('p', {}, said.big ?? ''), h('p', {}, t('air')), h('p', {}, t('about'))]
-      : [!!said.big && h('b', {}, said.big), h('p', {}, said.text), !!said.more && h('p', { class: 'more' }, said.more)];
+      : [!!said.big && h('b', {}, said.big), h('p', {}, said.text), !!said.more && h('p', { class: 'more' }, said.more),
+        !!said.twin && !!lastShot && button(t(`twin${said.twin}` as Key), () => { const s = lastShot!; weight = said.twin!; aim = { dx: s.dx, dy: s.dy }; clear(); void release(); }, { id: 'twin', 'aria-disabled': busy ? 'true' : 'false' }),
+        !!said.lay && !busy && button(t(laid ? 'unlay' : 'lay'), () => { laid = laid ? null : lay(visit, trails.length); render(); draw(); brighten(); showPicture(); }, { id: 'lay', 'aria-pressed': laid ? 'true' : 'false' })];
     noteBox.replaceChildren(...lines.filter((n): n is HTMLElement => !!n));
     page.replaceChildren(
       h('header', {},
@@ -510,6 +619,8 @@ export function start(root: HTMLElement) {
   }
 
   addEventListener('resize', () => { if (fold()) render(); });
+  addEventListener('pointerdown', touched, true);
+  addEventListener('keydown', touched, true);
   // Text size can change without the window changing.
   new ResizeObserver(() => { if (fold()) render(); }).observe(page);
   const observer = new ResizeObserver(() => { if (view.resize()) draw(); });
@@ -523,8 +634,11 @@ export function start(root: HTMLElement) {
     const k = Math.min(1, 125 / (Math.hypot(x, y) || 1));
     return { dx: Math.max(-60, Math.min(100, Math.round(x * k))), dy: Math.max(-20, Math.min(110, Math.round(y * k))) };
   };
+  /** A tap while a button flies finishes its flight. The proof is never hurried; the last page may be. */
+  const finish = () => { if ((flight && !proof) || finale) hurry = true; };
   canvas.addEventListener('pointerdown', (e) => {
-    if (busy) return;
+    touched();
+    if (busy) return finish();
     if (tool === 'thread') {
       const dot = view.dotAt(trails, e.clientX, e.clientY);
       if (dot) {
@@ -558,6 +672,8 @@ export function start(root: HTMLElement) {
   });
   canvas.addEventListener('pointercancel', () => { from = null; });
   canvas.addEventListener('keydown', (e) => {
+    touched();
+    if (busy && (e.key === 'Enter' || e.key === ' ') && !e.repeat) { finish(); e.preventDefault(); return; }
     const step = e.shiftKey ? 10 : 2;
     const d = ({ ArrowUp: [0, step], ArrowDown: [0, -step], ArrowRight: [step, 0], ArrowLeft: [-step, 0] } as Record<string, [number, number]>)[e.key];
     if (d && !busy) {
