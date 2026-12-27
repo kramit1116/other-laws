@@ -175,5 +175,5 @@ button plucks higher. The mute button is always in the same corner, and nothing 
 5. **Blank pages.** *Check:* 1,000 seeds: all solvable, all with a clear proof, time to make one in `results/generator.json`.
 6. **Everyone, everywhere.** Screen reader text, reduced motion, 200% text, offline web app, Windows build, speed figures in `results/`. Then "Done means" in RULES.md.
 
-`docs/for-people.md` asks the owner: what did you do in the first minute without help; when did you first say "oh"; did you ever feel tested; did the
+`docs/for-people.md` asks: what did you do in the first minute without help; when did you first say "oh"; did you ever feel tested; did the
 two notes joining feel like anything; does the Hindi sound like a person talking.
